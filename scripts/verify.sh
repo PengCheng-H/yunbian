@@ -59,7 +59,8 @@ for d in "$SKILLS_DIR"/*/; do
   if [ -d "$d/scripts" ]; then
     for py in "$d"/scripts/*.py; do
       [ -f "$py" ] || continue
-      if python3 -m py_compile "$py" 2>/dev/null; then
+      # 用 ast.parse 只做语法解析，不生成 __pycache__（避免污染 skill 目录）
+      if python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$py" 2>/dev/null; then
         ok "语法通过 $(basename "$py")"
       else
         fail "Python 语法错误 $(basename "$py")"
