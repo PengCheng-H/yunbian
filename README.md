@@ -1,4 +1,7 @@
-# HeSu Skills
+# 芸编 yunbian
+
+> 古人以芸香草置书中辟蠹，故称书卷为「芸编」。
+> 此库收卷：可复用的技艺、法度与工具。
 
 存放与维护可复用 AI Skill 的仓库。每个 skill 是一份**可被 AI 编程助手按需加载的能力包**：一套方法论 + 可复制模板 + 可执行脚本。
 
@@ -46,7 +49,7 @@ python3 ~/.workbuddy/skills/eng-doc-system/scripts/init_doc_system.py /path/to/y
 ## 仓库结构
 
 ```
-skills/
+yunbian/                          # 仓库根（本项目）
 ├── README.md                     # 本文件：总览与快速上手
 ├── AGENTS.md                     # 给 AI：在本仓库工作 / 新增 skill 的规范
 ├── CHANGELOG.md                  # 仓库级变更记录
