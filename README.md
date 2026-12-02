@@ -1,0 +1,103 @@
+# HeSu Skills
+
+存放与维护可复用 AI Skill 的仓库。每个 skill 是一份**可被 AI 编程助手按需加载的能力包**：一套方法论 + 可复制模板 + 可执行脚本。
+
+当前收录：
+
+| Skill | 版本 | 一句话 | 适用 |
+|-------|------|--------|------|
+| [eng-doc-system](./skills/eng-doc-system/) | 1.2.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线** | 任何有代码、要长期维护的项目 |
+
+---
+
+## 三分钟上手
+
+### 1. 安装 skill
+
+```bash
+# 安装到用户级（所有项目可用）
+./scripts/install.sh eng-doc-system
+
+# 或只装到某个项目（随项目走，团队 clone 即得）
+./scripts/install.sh eng-doc-system --project /path/to/your-project
+
+# 安装全部
+./scripts/install.sh all
+```
+
+安装后位置：
+- 用户级：`~/.workbuddy/skills/eng-doc-system/`
+- 项目级：`<项目>/.workbuddy/skills/eng-doc-system/`
+
+### 2. 在项目里生成文档骨架
+
+```bash
+python3 ~/.workbuddy/skills/eng-doc-system/scripts/init_doc_system.py /path/to/your-project --name 你的项目名
+```
+
+会生成 42 个文件：`AGENTS.md`、`DEPLOYMENT.md`、`docs/` 全套（含 `WORKFLOW.md` 工序地图），全部带 `<!-- TODO -->` 提示。
+
+### 3. 按工序跑第一个诉求
+
+打开项目里的 `docs/WORKFLOW.md`，照 S0 → S10 走：人写 `note.md` → agent 澄清/PRD/设计/测试/计划 → 编码 → **S6.5 提交打 tag 推送** → 测试 → 人确认发布 → 归档 → 复盘。
+
+---
+
+## 仓库结构
+
+```
+skills/
+├── README.md                     # 本文件：总览与快速上手
+├── AGENTS.md                     # 给 AI：在本仓库工作 / 新增 skill 的规范
+├── CHANGELOG.md                  # 仓库级变更记录
+├── docs/
+│   ├── 使用指南-人.md             # 详细：安装、初始化、日常使用、升级、排错
+│   ├── 使用指南-AI.md             # AI 加载与执行规范、触发条件、边界
+│   └── 新增-skill-规范.md         # 多 skill 扩展：目录结构、命名、验收
+├── skills/
+│   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
+└── scripts/
+    ├── install.sh                # 安装 skill 到用户级或项目级
+    └── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
+```
+
+**设计原则**：每个 skill 目录**自包含**——`SKILL.md` 是入口，`references/` 是方法论，`assets/` 是可复制模板，`scripts/` 是自动化。不跨 skill 依赖，复制一个目录就能用。
+
+---
+
+## eng-doc-system 是什么
+
+它解决两类问题：
+
+**① 文档往哪放、谁是真源**
+13 类文档（AGENTS 边界 / WORKFLOW 工序 / PRD / Design / 架构 ADR / 测试 / note / blockers / 版本中心 / 配置 / CI-CD / 帮助手册 / 版本中心）各有唯一落点，`docs/versions/README.md` 一张"信息 → 真源 → 读者"分工表杜绝双真源。
+
+**② 每个诉求按什么顺序跑、谁确认、何时放行**
+`docs/WORKFLOW.md` 定义 11 阶段 + 1 道提交工序：
+
+```
+S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
+→ S5 计划(G5 就绪门) → S6 编码 → S6.5 提交·打tag·推送
+→ S7 测试(CI) → G7 发布门 → S8 部署(人工确认) → S9 归档 → S10 双闭环
+```
+
+四道**人**门禁（必须留痕）+ 一道**机器**门禁（CI 红灯直接打回）+ 热修旁路 + 经验回流。
+
+细节读 [`skills/eng-doc-system/SKILL.md`](./skills/eng-doc-system/SKILL.md)，方法论读其 `references/pipeline.md`。
+
+---
+
+## 版本与约定
+
+- 每个 skill 独立版本号（`skills/<name>/VERSION`），独立 `CHANGELOG.md`。
+- 仓库打 tag 记录整体快照：`repo-vX.Y.Z`。
+- 模板里的 `{{PROJECT_NAME}}` 由初始化脚本替换；`<!-- TODO -->` 由人按项目填充。
+
+## 文档导航
+
+| 我是谁 | 先读 |
+|--------|------|
+| 第一次用 | [docs/使用指南-人.md](./docs/使用指南-人.md) |
+| AI 助手 | [AGENTS.md](./AGENTS.md) + [docs/使用指南-AI.md](./docs/使用指南-AI.md) |
+| 想加新 skill | [docs/新增-skill-规范.md](./docs/新增-skill-规范.md) |
+| 看变更 | [CHANGELOG.md](./CHANGELOG.md) |

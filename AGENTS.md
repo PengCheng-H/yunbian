@@ -1,0 +1,87 @@
+# AGENTS.md — 本仓库的 AI 协作规则
+
+> 先读这份，再动手。本仓库是 **skill 仓库**，不是业务代码仓库；产物是"可被 AI 加载的能力包"。
+
+## 0. 边界（最高优先级）
+
+| 动作 | 默认 | 允许条件 |
+|------|------|----------|
+| 读取/分析任意 skill 文件 | ✅ 自由 | — |
+| 修改 `skills/*/references/*.md`、`assets/*.tpl` | ✅ 自由 | 改完必须跑 `./scripts/verify.sh` |
+| 新增 skill 目录 | ✅ 自由 | 按 `docs/新增-skill-规范.md` |
+| 修改 `SKILL.md` 的 `name` 字段 | ❌ 禁止 | 会导致已安装副本失效；改名视为新 skill |
+| 删除/重命名已有 skill 目录 | ❌ 禁止 | 需人工确认并同步 `CHANGELOG.md` 的 BREAKING 说明 |
+| 提交 / 打 tag / 推送 | ⚠️ 先说明再执行 | 人工确认后按 `repo-vX.Y.Z` 打 tag |
+| 在模板里写死具体项目名/路径/凭证 | ❌ 禁止 | 用 `{{PROJECT_NAME}}` 或 `<!-- TODO -->` |
+
+**行为协议**：不确定是否破坏兼容性时先问；改完模板必须验证生成结果（初始化到临时目录 + 跑校验），不能只看模板文本。
+
+## 1. 仓库概述
+
+存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
+
+当前：`eng-doc-system` 1.2.0（工程文档体系 + 人机协同交付流水线）。
+
+## 2. 目录结构
+
+```
+skills/<name>/
+├── SKILL.md          # 必须：frontmatter(name/description/version) + 使用流程 + Bundled Resources
+├── VERSION           # 必须：语义化版本
+├── CHANGELOG.md      # 必须：本 skill 的变更记录
+├── references/       # 方法论（为什么这么做、怎么定制）
+├── assets/           # 可复制模板（.tpl 保留占位符）
+└── scripts/          # 可执行脚本（初始化/校验/同步）
+```
+
+## 3. 关键约定
+
+1. **单一真源**：同一信息只写一处。`SKILL.md` 只放"何时用、怎么用、资源在哪"，细节放 `references/`；`references/` 不重复粘贴模板正文，模板只在 `assets/`。
+2. **模板必须可生成**：`.tpl` 里的相对链接、目录结构、`{{占位符}}` 必须能被 `init_doc_system.py` 正确落地。改模板后必须实测。
+3. **版本三段**：skill 的 `VERSION` / `SKILL.md` frontmatter `version` / `CHANGELOG.md` 最新条目三者必须一致。
+4. **不跨 skill 依赖**：一个 skill 目录复制走就能独立工作。
+5. **中文交付**：文档默认简体中文；代码/命令/字段名用英文。
+
+## 4. 常用命令
+
+```bash
+# 安装/更新本仓库 skill 到用户级
+./scripts/install.sh eng-doc-system
+
+# skill 包自检（结构 + frontmatter + 模板内部链接）
+./scripts/verify.sh
+
+# 端到端验证某个 skill 的初始化产物（在临时目录，不污染仓库）
+TMP=$(mktemp -d)
+python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示
+python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
+rm -rf "$TMP"
+```
+
+## 5. 修改 skill 的标准动作
+
+1. 确认改的是哪一层：方法论（references）／模板（assets）／脚本（scripts）／入口（SKILL.md）。
+2. 改模板 → **同步更新引用它的 README 模板与 doc-templates 说明**（否则必然断链，历史上就踩过 prd 索引指向不存在文件）。
+3. 跑 `./scripts/verify.sh` + 端到端临时目录验证。
+4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter `version`。
+5. 提交并打 `repo-vX.Y.Z` tag（人工确认后）。
+
+## 6. 文档导航
+
+| 需要 | 看 |
+|------|-----|
+| 人怎么装、怎么用 | `docs/使用指南-人.md` |
+| AI 怎么加载、怎么触发 | `docs/使用指南-AI.md` |
+| 怎么新增 skill | `docs/新增-skill-规范.md` |
+| 单个 skill 的方法论 | `skills/eng-doc-system/SKILL.md` |
+| 工序流水线方法论 | `skills/eng-doc-system/references/pipeline.md` |
+
+## 7. 常见反例（改前对照）
+
+| 反例 | 后果 | 正确做法 |
+|------|------|----------|
+| 只在 README 加链接，不建对应模板文件 | 生成后必然断链 | 加链接同时加 `.tpl`，或标注"待创建"不带链接 |
+| 模板里写死 `gondola`/`barista` 等具体项目 | 复用到别的项目即错 | 用 `{{PROJECT_NAME}}` / `<!-- TODO -->` |
+| 改完只看 diff 不实测 | 占位符未替换、路径错层 | 临时目录 init + verify |
+| 只改 `VERSION` 不改 CHANGELOG | 版本不可追溯 | 三处版本同步 |
+| 把业务内容抄进 references | 泄漏 + 失去通用性 | 抽象成机制，去掉业务名词 |

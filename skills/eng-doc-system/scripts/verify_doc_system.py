@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""
+验收检查：确认目标项目的文档体系骨架完整、运行期工序完整、索引链接有效、无占位符残留。
+
+用法：python3 verify_doc_system.py <目标项目根目录>
+
+检查项：
+  1. 必备文件（含 docs/WORKFLOW.md）
+  2. 运行期工序结构（S0–S10、S6.5、四道人门禁 + CI、留痕、热修、DoD、Mermaid）
+  3. docs/README.md 的"目录 ↔ 工序"映射表
+  4. 相对链接有效性（跳过 versions/archive 历史快照）
+  5. 未替换的 {{占位符}} 与 <!-- TODO -->
+  6. AGENTS.md 行数与推荐章节
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+REQUIRED = [
+    "AGENTS.md",
+    "DEPLOYMENT.md",
+    "docs/README.md",
+    "docs/WORKFLOW.md",
+    "docs/context.md",
+    "docs/note.md",
+    "docs/blockers.md",
+    "docs/changelog.md",
+    "docs/versions/README.md",
+    "docs/prd/README.md",
+    "docs/design/README.md",
+    "docs/architecture/README.md",
+    "docs/testing/README.md",
+    "docs/config/README.md",
+    "docs/cicd/README.md",
+    "docs/help/README.md",
+]
+
+# 运行期工序的最低结构要求：键=检查项，值=判定函数
+WORKFLOW_CHECKS = {
+    "S0–S10 全阶段": lambda t: all(f"S{i}" in t for i in range(11)),
+    "S6.5 提交·打tag·推送": lambda t: "S6.5" in t and "tag" in t and ("push" in t or "推送" in t),
+    "四道人门禁 G1/G3/G5/G7": lambda t: all(g in t for g in ("G1", "G3", "G5", "G7")),
+    "CI 机器门禁": lambda t: "CI" in t,
+    "门禁留痕": lambda t: "留痕" in t,
+    "热修旁路": lambda t: "热修" in t,
+    "DoD 分级": lambda t: "DoD" in t,
+    "Mermaid 总览图": lambda t: "```mermaid" in t,
+}
+
+SKIP_DIRS = {".git", ".workbuddy", "node_modules", "dist", "build"}
+SOURCE_SUFFIXES = {".md", ".mdx"}
+
+
+def is_skipped(path: Path) -> bool:
+    return any(part in SKIP_DIRS for part in path.parts)
+
+
+def check_workflow(root: Path, problems: list[str], warnings: list[str]) -> None:
+    wf = root / "docs/WORKFLOW.md"
+    if not wf.is_file():
+        return
+    text = wf.read_text(encoding="utf-8")
+    failed = [name for name, fn in WORKFLOW_CHECKS.items() if not fn(text)]
+    for name in failed:
+        warnings.append(f"WORKFLOW.md 缺少工序要素: {name}")
+
+    # 未定制的 TODO 提示
+    todo = text.count("<!-- TODO")
+    if todo:
+        warnings.append(f"WORKFLOW.md 还有 {todo} 处 TODO 未按项目定制（分支/tag/远端/话术）")
+
+
+def check_readme_map(root: Path, warnings: list[str]) -> None:
+    readme = root / "docs/README.md"
+    if not readme.is_file():
+        return
+    text = readme.read_text(encoding="utf-8")
+    if "工序" not in text or "S0" not in text:
+        warnings.append("docs/README.md 缺少「目录 ↔ 工序」映射表（建议按 S 阶段列出产物落点）")
+    if "WORKFLOW.md" not in text:
+        warnings.append("docs/README.md 未索引 WORKFLOW.md（AI 必读应包含工序地图）")
+
+
+def check_links(root: Path, warnings: list[str]) -> None:
+    link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+    for md in root.rglob("*.md"):
+        if is_skipped(md) or "archive" in md.parts:
+            continue
+        try:
+            text = md.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for m in link_re.finditer(text):
+            raw = m.group(1).strip()
+            if not raw or raw.startswith(("http://", "https://", "#", "mailto:", "/", "file:")):
+                continue
+            if " " in raw:  # 带标题的链接，跳过
+                continue
+            target_rel = raw.split("#")[0]
+            if not target_rel:
+                continue
+            target = (md.parent / target_rel)
+            if not target.exists():
+                warnings.append(f"断链: {md.relative_to(root)} -> {raw}")
+
+
+def main() -> int:
+    root = Path(sys.argv[1]).expanduser().resolve() if len(sys.argv) > 1 else Path.cwd()
+    if not root.is_dir():
+        print(f"ERROR: not a directory: {root}", file=sys.stderr)
+        return 2
+
+    problems: list[str] = []
+    warnings: list[str] = []
+
+    for rel in REQUIRED:
+        if not (root / rel).is_file():
+            problems.append(f"缺失必备文件: {rel}")
+
+    agents = root / "AGENTS.md"
+    if agents.is_file():
+        text = agents.read_text(encoding="utf-8")
+        lines = len(text.splitlines())
+        if lines > 220:
+            warnings.append(f"AGENTS.md 有 {lines} 行，超过 200 行建议（应遵循地图而非手册）")
+        for marker in ("## 0.", "## 6. 文档导航", "## 8.", "变更同步清单", "边界清单"):
+            if marker not in text:
+                warnings.append(f"AGENTS.md 缺少推荐章节: {marker}")
+
+    check_workflow(root, problems, warnings)
+    check_readme_map(root, warnings)
+    check_links(root, warnings)
+
+    # 未替换占位符
+    placeholder = 0
+    todo_count = 0
+    for md in root.rglob("*"):
+        if md.is_dir() or md.suffix not in SOURCE_SUFFIXES or is_skipped(md):
+            continue
+        try:
+            t = md.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        placeholder += len(re.findall(r"\{\{[A-Z_]+\}\}", t))
+        todo_count += t.count("<!-- TODO -->")
+
+    print(f"验收结果: {root}")
+    missing = sum(1 for p in problems if p.startswith("缺失"))
+    print(f"  必备文件: {len(REQUIRED) - missing}/{len(REQUIRED)}")
+    print(f"  {{占位符}} 残留: {placeholder} 处 | <!-- TODO --> 标记: {todo_count} 处（需人工填充）")
+    if problems:
+        print("\n错误:")
+        for p in problems:
+            print(f"  ✗ {p}")
+    if warnings:
+        print("\n警告:")
+        for w in warnings[:30]:
+            print(f"  ! {w}")
+        if len(warnings) > 30:
+            print(f"  ... 另有 {len(warnings) - 30} 条")
+    if not problems and not warnings:
+        print("\n全部通过 ✓")
+    elif not problems:
+        print("\n骨架完整（有警告需人工确认）")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
