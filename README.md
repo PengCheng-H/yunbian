@@ -1,5 +1,9 @@
 # 芸编 yunbian
 
+[![verify](https://github.com/PengCheng-H/yunbian/actions/workflows/verify.yml/badge.svg)](https://github.com/PengCheng-H/yunbian/actions/workflows/verify.yml)
+[![tag](https://img.shields.io/github/v/tag/PengCheng-H/yunbian?label=repo)](https://github.com/PengCheng-H/yunbian/tags)
+[![python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+
 > 古人以芸香草置书中辟蠹，故称书卷为「芸编」。
 > 此库收卷：可复用的技艺、法度与工具。
 
@@ -59,12 +63,34 @@ yunbian/                          # 仓库根（本项目）
 │   └── 新增-skill-规范.md         # 多 skill 扩展：目录结构、命名、验收
 ├── skills/
 │   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
-└── scripts/
-    ├── install.sh                # 安装 skill 到用户级或项目级
-    └── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
+├── scripts/
+│   ├── install.sh                # 安装 skill 到用户级或项目级
+│   └── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
+└── .github/workflows/
+    └── verify.yml                # CI 门禁：自检 + 端到端生成（ubuntu / macOS 双跑）
 ```
 
 **设计原则**：每个 skill 目录**自包含**——`SKILL.md` 是入口，`references/` 是方法论，`assets/` 是可复制模板，`scripts/` 是自动化。不跨 skill 依赖，复制一个目录就能用。
+
+---
+
+## CI 门禁
+
+推送到 `main`、打 `repo-v*` tag、或在 PR 上，CI 会跑同一套检查（`ubuntu-latest` 与 `macos-latest` 双跑，`bash` 3.2 与 5.x 全覆盖）：
+
+| 步骤 | 内容 | 对应 |
+|------|------|------|
+| 仓库脚本语法 | `bash -n scripts/*.sh` | 防低级语法错误 |
+| skill 包自检 | `./scripts/verify.sh` | 结构 / frontmatter / 版本三处一致 / 脚本语法 / 模板内部链接 |
+| 端到端生成 | `init_doc_system.py` → `verify_doc_system.py`（临时目录） | 防"模板看着对、生成就断链" |
+
+**红灯即打回**——CI 失败不进入后续工序。本地提交前先跑：
+
+```bash
+./scripts/verify.sh
+```
+
+> 已知缺口：`--mode lite` 的产物尚未纳入门禁。`init_doc_system.py` 在 lite 下跳过 `config/ help/ audit/`，而 `verify_doc_system.py` 仍将其列为必备文件，二者不一致，待修复后解禁。
 
 ---
 

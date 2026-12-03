@@ -60,6 +60,9 @@ python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
 rm -rf "$TMP"
 ```
 
+CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 时自动跑同一套检查（ubuntu + macOS 双跑）。
+**红灯即打回**，不要靠 `--no-verify` 绕过；本地提交前先跑 `./scripts/verify.sh`。
+
 ## 5. 修改 skill 的标准动作
 
 1. 确认改的是哪一层：方法论（references）／模板（assets）／脚本（scripts）／入口（SKILL.md）。

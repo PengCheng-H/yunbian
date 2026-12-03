@@ -1,0 +1,63 @@
+name: verify
+
+# 机器门禁：任何推送/PR 都必须通过 skill 包自检与端到端生成验证。
+# 红灯即打回，不进入后续工序（对应 SKILL 流水线里的 CI 门禁）。
+
+on:
+  push:
+    branches: [main]
+    tags: ["repo-v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: 自检 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 环境信息
+        run: |
+          echo "os: $RUNNER_OS"
+          bash --version | head -1
+          python3 --version
+
+      - name: 仓库脚本语法
+        run: |
+          set -euo pipefail
+          for sh in scripts/*.sh; do
+            bash -n "$sh" && echo "  ✓ $sh"
+          done
+
+      - name: skill 包自检（结构 / frontmatter / 版本一致 / 脚本语法 / 模板链接）
+        run: ./scripts/verify.sh
+
+      # 注意：lite 模式暂未纳入门禁 —— init --mode lite 会跳过 config/help/audit，
+      # 而 verify_doc_system.py 仍把这三项列为必备，故 lite 产物必然校验失败。
+      # 待该不一致修复后再解禁。
+      - name: 端到端生成验证（临时目录，不污染仓库）
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目
+          python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
