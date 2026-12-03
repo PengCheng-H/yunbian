@@ -2,6 +2,25 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.5] - 2026-12-03
+
+### 新增
+- **视觉方案能力（eng-doc-system 1.4.0，MINOR）**：补齐"要求按视觉规范审查、却从未定义规范"的空白，同时覆盖**产品界面**与**文档/图表**两类对象。
+  - `references/visual-spec.md`：规定层方法论——令牌三层与取值、组件九态矩阵、图表选型与硬约束、无障碍硬指标、四断点退化、九条验收清单、七条反例。
+  - `assets/doc-kit/design/05-视觉方案.md.tpl`：实现层模板，八节骨架 + 三张必须填满的表（令牌 / 状态 / 图表）。
+  - `audit/00-审查基线.md.tpl`：D5 从一行占位展开为 9 条可勾选检查项。
+  - `verify_doc_system.py`：05 存在时校验八节结构（缺失只警告，不破坏老文档树）。
+
+### 变更
+- `WORKFLOW.md.tpl`：S3 动作/产物、G3 四项检查、阶段表与 Mermaid 标签、S7 视觉验收、DoD 同步清单接入视觉方案（full/lite 各给可执行落点）。
+- `design/README.md.tpl`、`references/doc-templates.md`、`references/doc-system-map.md`：清单、标准篇目编号、目录树与单一真源矩阵同步。
+- `init_doc_system.py`：`LITE_SKIP` / `LITE_SKIP_OUTPUTS` / `LITE_NOTE` 加入 `design/05-视觉方案.md`。
+- 仓库 `README.md`（版本表 + 新增第三类问题）、`AGENTS.md`（当前版本）。
+
+### 说明
+- 兼容性：full 模式新增 05 一份文件，其余 4 份文档的差异全为新增行/句子增补，无删减；lite 产物不生成 05，视觉约定改写进专题方案。
+- CI 无需新增步骤：full / lite 双跑已覆盖（full 断言 16/16，lite 14/14）。
+
 ## [repo-v1.1.4] - 2026-12-03
 
 ### 修复

@@ -8,8 +8,8 @@
 行为：
   - 复制 assets/doc-kit 下全部模板到目标项目，替换 {{PROJECT_NAME}} 等占位符。
   - 默认不覆盖已存在的同名文件（除非 --force）。
-  - 只新增文件，不改动业务代码；--mode lite 时跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录，
-    并把指向这些未生成产物的相对链接降级为纯文本（避免生成即死链）。
+  - 只新增文件，不改动业务代码；--mode lite 时跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录 /
+    视觉方案，并把指向这些未生成产物的相对链接降级为纯文本（避免生成即死链）。
   - 模板可用 {{#full}}…{{/full}} / {{#lite}}…{{/lite}} 条件块按模式保留不同表述，
     条件块须写在同一行内（整行条件块在丢弃时连换行一起去掉）。
   - 输出生成清单与 TODO 提示。
@@ -24,7 +24,14 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent / "assets" / "doc-kit"
 
-LITE_SKIP = {"architecture/adr", "audit", "help", "config", "cicd/04-发布记录.md.tpl"}
+LITE_SKIP = {
+    "architecture/adr",
+    "audit",
+    "help",
+    "config",
+    "cicd/04-发布记录.md.tpl",
+    "design/05-视觉方案.md.tpl",
+}
 
 # lite 模式下不会生成的产物（相对项目根）。指向这些位置的链接会被降级为纯文本，
 # 否则生成的文档一落地就是死链（verify_doc_system.py 会全部报出来）。
@@ -34,6 +41,7 @@ LITE_SKIP_OUTPUTS = (
     "docs/audit/",
     "docs/architecture/adr/",
     "docs/cicd/04-发布记录.md",
+    "docs/design/05-视觉方案.md",
 )
 
 LINK_RE = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
@@ -41,7 +49,7 @@ EXTERNAL_PREFIXES = ("http://", "https://", "#", "mailto:", "/", "file:")
 
 LITE_NOTE = (
     "> **lite 模式**：本体系未生成 `config/`、`help/`、`audit/`、`architecture/adr/`、"
-    "`cicd/04-发布记录.md`，文中相关条目已改写为 lite 下可执行的落点。"
+    "`cicd/04-发布记录.md`、`design/05-视觉方案.md`，文中相关条目已改写为 lite 下可执行的落点。"
     "需要时改用完整模式重跑，或从 `eng-doc-system` 模板单独补齐。\n"
 )
 

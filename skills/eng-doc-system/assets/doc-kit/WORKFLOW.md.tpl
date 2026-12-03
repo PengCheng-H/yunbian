@@ -16,7 +16,7 @@ flowchart TD
     S1 --> G1{"G1 需求门<br/>人确认范围/优先级"}
     G1 -->|通过| S2["S2 PRD 细化<br/>docs/prd/"]
     G1 -->|打回| S0
-    S2 --> S3["S3 技术设计<br/>docs/design/{{#full}} + ADR{{/full}}"]
+    S2 --> S3["S3 技术设计<br/>docs/design/{{#full}} + ADR + 视觉方案{{/full}}"]
     S3 --> G3{"G3 设计门<br/>人确认方案/取舍"}
     G3 -->|通过| S4["S4 测试设计<br/>测试策略 + 用例"]
     G3 -->|打回| S3
@@ -46,7 +46,7 @@ flowchart TD
 | S0 | Intake | 备忘录 | **人** | `docs/note.md` 一条诉求 |
 | S1 | Triage | 澄清立项 | Agent（人确认） | `docs/context.md` + A/B/C 分级 |
 | S2 | PRD | 需求细化 | Agent（人确认） | `docs/prd/` 模块需求 + 验收标准 |
-| S3 | Design | 技术设计 | Agent（人确认） | `docs/design/` 专题{{#full}} + ADR{{/full}} |
+| S3 | Design | 技术设计 | Agent（人确认） | `docs/design/` 专题{{#full}} + ADR + 视觉方案{{/full}} |
 | S4 | Test Design | 测试设计 | Agent | 测试用例 / 真机清单 |
 | S5 | Planning | 计划拆解 | Agent | `docs/versions/planned/vX.Y.Z-主题.md` |
 | S6 | Implement | 编码实现 | Agent | 代码（遵循 `AGENTS.md`） |
@@ -103,9 +103,9 @@ flowchart TD
 
 ### S3 技术设计（Design）— Agent 主笔，人确认
 - **输入**：S2 验收标准 + `context.md` 现状 + 已有 design 专题。
-- **动作**：按 `docs/design/` 专题方案模板写"背景 / 现状 / 方案 / 技术取舍 / 影响面风险 / 实施批次 / 验证方式"；{{#full}}涉及架构决策写 ADR{{/full}}{{#lite}}涉及架构决策写在 `docs/architecture/01-系统架构.md` 的决策小节（lite 未建 `adr/`）{{/lite}}；标注 ⚠️ 历史设计或 📌 现行真源。
-- **产物**：`docs/design/NN-主题.md`{{#full}}（+ `architecture/adr/` 若适用）{{/full}}。
-- **门禁 G3（设计门）**：人确认①方案取舍 ②是否含 DDL/配置/第三方 ③是否触发人工事项（触发则登记 `blockers.md`）。
+- **动作**：按 `docs/design/` 专题方案模板写"背景 / 现状 / 方案 / 技术取舍 / 影响面风险 / 实施批次 / 验证方式"；{{#full}}涉及架构决策写 ADR{{/full}}{{#lite}}涉及架构决策写在 `docs/architecture/01-系统架构.md` 的决策小节（lite 未建 `adr/`）{{/lite}}；涉及界面的需求，把视觉约定{{#full}}落到 [`design/05-视觉方案.md`](./design/05-视觉方案.md)（令牌 / 组件九态 / 图表规则）{{/full}}{{#lite}}写进专题方案的「视觉约定」小节（色彩 / 状态 / 图表规则）{{/lite}}；标注 ⚠️ 历史设计或 📌 现行真源。
+- **产物**：`docs/design/NN-主题.md`{{#full}}（+ `architecture/adr/` 若适用；涉界面时更新 `design/05-视觉方案.md`）{{/full}}。
+- **门禁 G3（设计门）**：人确认①方案取舍 ②是否含 DDL/配置/第三方 ③是否触发人工事项（触发则登记 `blockers.md`）④涉界面时视觉约定是否覆盖令牌/状态/图表{{#full}}（`design/05-视觉方案.md`）{{/full}}。
 
 ### S4 测试设计（Test Design）— Agent
 - **输入**：S2 验收标准 + S3 影响面。
@@ -140,7 +140,7 @@ flowchart TD
 
 ### S7 测试执行 + 产物验收（Verify）— Agent + CI，人抽验
 - **输入**：S4 用例 + S6 代码。
-- **动作**：按 A/B/C 级别跑对应测试范围（A 全量+冒烟 / B 改动端 / C 免测）；真机项按批次执行；把结果与结论写入测试报告{{#full}}、`docs/audit/` 审查报告{{/full}}。
+- **动作**：按 A/B/C 级别跑对应测试范围（A 全量+冒烟 / B 改动端 / C 免测）；真机项按批次执行；涉界面时按{{#full}} `design/05-视觉方案.md` 的{{/full}}视觉验收清单核对（对比度 / 组件九态 / 空错载 / 窄屏退化 / 图表单位）；把结果与结论写入测试报告{{#full}}、`docs/audit/` 审查报告{{/full}}。
 - **产物**：测试执行报告（含"是否可以发布"结论）{{#full}}+ 审计记录{{/full}}。
 - **CI 自动门禁**：lint / 单测 / typecheck 由 CI 自动执行，**红灯直接打回 S6**，不进入人工发布门；机器门禁先过，人才做业务层抽验。
 - **门禁 G7（发布门）**：DoD 同步清单按级别核对完成（见第四节）；发布确认人抽验关键结果并在变更单签字留痕。未通过退回 S6。
@@ -187,7 +187,7 @@ flowchart TD
 | 门禁 | 位置 | 放行条件 | 决策人 | 留痕 |
 |------|------|----------|--------|------|
 | G1 需求门 | S1→S2 | 范围、优先级、A/B/C 级别已确认 | **人** | 计划头部记确认人+日期 |
-| G3 设计门 | S3→S4 | 方案取舍确认、人工事项已登记 blockers | **人** | 设计文末记确认+日期 |
+| G3 设计门 | S3→S4 | 方案取舍确认、{{#full}}涉界面时视觉方案已覆盖令牌/状态/图表、{{/full}}{{#lite}}涉界面时视觉约定已写进专题方案、{{/lite}}人工事项已登记 blockers | **人** | 设计文末记确认+日期 |
 | G5 就绪门（DoR） | S5→S6 | 需求/方案/用例/阻塞四项齐备 | Agent 自检 + 人知会 | 计划状态标记"就绪" |
 | CI 自动门禁 | S7→G7 | lint / test / typecheck 全绿 | **CI 机器** | CI 构建记录 |
 | G7 发布门 | S7→S8 | CI 绿 + DoD 核对完成 + 测试结论可发布 | **人**（抽验） | 变更单确认人签字 |
@@ -200,6 +200,7 @@ flowchart TD
 |------|------|------|------|
 | 单元/集成测试 | ✅ 新增必加 | ✅ 相关端 | ❌ |
 | 设计文档 | ✅ 结构/接口/交互变更 | ❌ | ❌ |
+{{#full}}| 视觉方案 `design/05-视觉方案.md` | ✅ 涉界面必更新 | ✅ 涉界面 | ❌ |{{/full}}
 | 规划文档 `optimizations.md` | ✅ | ✅ | ❌ |
 | 版本记录 `changelog.md` | ✅ | ✅ | 时间线一行 |
 {{#full}}| 用户帮助 `/help` | ✅ 用户可见必更新 | ✅ 可见交互 | ❌ |{{/full}}

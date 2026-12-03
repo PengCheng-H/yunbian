@@ -1,7 +1,7 @@
 ---
 name: eng-doc-system
-version: 1.3.0
-description: 为一个既有或新建软件项目建立一套独立的、软件工程风格的文档体系（docs/ 目录）与运行期交付流水线，包括 agent 边界规则、人机协同工序地图（S0–S10 + 提交工序、四道人门禁 + CI）、PRD、Design、架构、测试、人机协作备忘录、阻塞清单、版本归档与计划、CI/CD、配置清单、内嵌 Markdown 帮助手册与版本中心，并支持嵌入已有项目、在线阅读、对接飞书/Notion 等知识库。当用户要求"给项目补文档/建立文档规范/沉淀 AI 协作规则/搭知识库/文档体系/AGENTS.md/版本归档/编排研发流程"或需要把某个项目的文档做法复制到别的项目时使用本 skill。
+version: 1.4.0
+description: 为一个既有或新建软件项目建立一套独立的、软件工程风格的文档体系（docs/ 目录）与运行期交付流水线，包括 agent 边界规则、人机协同工序地图（S0–S10 + 提交工序、四道人门禁 + CI）、PRD、Design、架构、视觉方案（设计令牌/组件状态/图表与无障碍规范）、测试、人机协作备忘录、阻塞清单、版本归档与计划、CI/CD、配置清单、内嵌 Markdown 帮助手册与版本中心，并支持嵌入已有项目、在线阅读、对接飞书/Notion 等知识库。当用户要求"给项目补文档/建立文档规范/沉淀 AI 协作规则/搭知识库/文档体系/AGENTS.md/版本归档/编排研发流程/规定界面视觉与图表规范"或需要把某个项目的文档做法复制到别的项目时使用本 skill。
 agent_created: true
 ---
 
@@ -18,6 +18,7 @@ agent_created: true
 - 用户想给一个"代码写好了但没文档"的既有项目补一套规范文档。
 - 用户想把某个项目（如参考项目 gondola）的文档做法复制到其它项目。
 - 用户要求建立 `AGENTS.md` / agent 边界 / 人机协作规则 / 阻塞清单 / 版本中心。
+- 用户要求规定"界面怎么设计"或"图表怎么画"——配色/字号/组件状态/响应式/无障碍/数据可视化规范。
 - 用户要求文档能"在线阅读"或"沉淀到飞书/Notion/语雀等知识库"。
 - 用户询问"软件工程该怎么组织项目文档"并要求落地。
 
@@ -37,7 +38,7 @@ agent_created: true
 | 0 | 人机协同流水线 | `docs/WORKFLOW.md` | 工序地图：S0–S10 + S6.5 提交工序、四道人门禁 + CI 机器门禁、热修旁路、门禁留痕、双闭环 |
 | 1 | Agent 边界规则 | `AGENTS.md` + `docs/delivery/变更管控.md` | 权限清单、确认话术、DoD、tag 规范 |
 | 2 | PRD | `docs/prd/` | 需求、角色用例、验收标准、优先级 |
-| 3 | Design | `docs/design/` | 技术设计、专题方案、审计手册、规范 |
+| 3 | Design | `docs/design/` | 技术设计、专题方案、视觉方案、审计手册、规范 |
 | 4 | 架构 | `docs/architecture/`（或 design/01） | 架构图、技术栈、ADR、模块边界 |
 | 5 | 测试 | `docs/testing/` + `docs/audit/` | 测试分层、用例、执行报告、审计 |
 | 6 | 人机协作备忘录 | `docs/note.md` | 未实现概述、待决项、暂缓项、人工事项索引 |
@@ -108,6 +109,7 @@ S0 人写备忘录 → S1 澄清立项(G1) → S2 PRD → S3 设计(G3) → S4 �
 - `references/doc-system-map.md` — 13 类文档的详细职责、目录树、单一真源矩阵、命名规范。
 - `references/agent-rules.md` — AGENTS.md 八章模板要点、边界表、确认话术、A/B/C 分级、DoD 同步清单、tag 规范。
 - `references/doc-templates.md` — PRD/Design/架构/测试/版本/阻塞/配置/帮助手册各模板的正文骨架与编写规范。
+- `references/visual-spec.md` — **视觉方案规定层**：令牌分层（primitive→semantic→component）、组件九态矩阵、图表选型与数字格式、无障碍硬指标、响应式退化、视觉验收清单与反例。对应 `design/05-视觉方案.md` 模板与审查维度 D5。
 - `references/online-reading.md` — 三种在线阅读方案的对比与落地（内嵌 / VitePress / MkDocs）。
 - `references/knowledge-base.md` — 飞书/Notion/语雀/Confluence 集成方案、权限坑、单向同步原则。
 - `assets/doc-kit/` — 可直接复制到目标项目的全部文档模板（含占位符）。

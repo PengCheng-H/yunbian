@@ -11,6 +11,7 @@
   4. 相对链接有效性（跳过 versions/archive 历史快照）
   5. 未替换的 {{占位符}} 与 <!-- TODO -->
   6. AGENTS.md 行数与推荐章节
+  7. 视觉方案（design/05-视觉方案.md）八节结构（缺失只报警告，兼容旧文档树）
 
 退出码：0 = 无错误（可能有警告），1 = 有错误，2 = 参数/路径错误。
 """
@@ -58,6 +59,31 @@ WORKFLOW_CHECKS = {
 
 SKIP_DIRS = {".git", ".workbuddy", "node_modules", "dist", "build"}
 SOURCE_SUFFIXES = {".md", ".mdx"}
+
+# 视觉方案：涉界面项目的视觉契约。lite 模式不生成，故只做「存在则校验、缺失则提醒」。
+# 只认小节标题，避免正文顺带提到关键词就算通过。
+VISUAL_SPEC = "docs/design/05-视觉方案.md"
+VISUAL_SECTIONS = {
+    "设计令牌": ("设计令牌", "令牌"),
+    "组件状态矩阵": ("组件状态", "状态矩阵"),
+    "数据可视化": ("可视化", "图表"),
+    "无障碍": ("无障碍",),
+    "视觉验收": ("验收",),
+}
+
+
+def check_visual_spec(root: Path, warnings: list[str], mode: str = "full") -> None:
+    spec = root / VISUAL_SPEC
+    if not spec.is_file():
+        # lite 有意不生成，不作为提醒项
+        if mode == "full":
+            warnings.append(f"未生成 {VISUAL_SPEC}（涉界面项目建议补齐：令牌/组件九态/图表/无障碍）")
+        return
+    text = spec.read_text(encoding="utf-8")
+    headings = [ln for ln in text.splitlines() if ln.startswith("#")]
+    for name, keys in VISUAL_SECTIONS.items():
+        if not any(any(k in h for k in keys) for h in headings):
+            warnings.append(f"{VISUAL_SPEC} 缺少必需小节: {name}")
 
 
 def is_skipped(path: Path) -> bool:
@@ -146,6 +172,7 @@ def main() -> int:
 
     check_workflow(root, problems, warnings)
     check_readme_map(root, warnings)
+    check_visual_spec(root, warnings, args.mode)
     check_links(root, warnings)
 
     # 未替换占位符

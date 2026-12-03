@@ -22,7 +22,7 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前：`eng-doc-system` 1.3.0（工程文档体系 + 人机协同交付流水线）。
+当前：`eng-doc-system` 1.4.0（工程文档体系 + 人机协同交付流水线 + 视觉方案规范）。
 
 ## 2. 目录结构
 
