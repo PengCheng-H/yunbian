@@ -4,6 +4,18 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [1.2.1] - 2026-12-03
+
+### 修复
+- **`--mode lite` 产物必然无法通过自家验收**：`init_doc_system.py` 在 lite 下跳过 `config/`、`help/`、`audit/`、`architecture/adr/`、`cicd/04-发布记录.md`，而 `verify_doc_system.py` 的 `REQUIRED` 仍把这些列为必备，实测报「14/16 必备文件 + 4 处断链」。现从两端一并修正：
+  - `scripts/verify_doc_system.py`：新增 `--mode full|lite`（默认 `full`）；lite 下 `config/`、`help/` 的 README 不计入必备，输出标注当前模式。验收口径与"实际要求生成的内容"对齐。
+  - `scripts/init_doc_system.py`：新增 `degrade_lite_links()`——lite 生成时把指向未生成产物的相对链接降级为纯文本（保留标签文字，不删行），并在 `docs/README.md` 首个标题后插入 lite 说明；消除"生成即死链"。表格结构、工序映射表保持完整可读。
+- `SKILL.md`：修正 Step 3 命令参数名笔误 `--project-name` → `--name`（脚本实际只接受 `--name`）；Step 6 验收命令补 `--mode`。
+
+### 说明
+- lite 产物中 `WORKFLOW.md` 仍有纯文本形式的 `docs/audit/` 等表述（S7 产物落点），属流程指引而非链接，不构成断链；目录在首次使用时按需创建，README 顶部的 lite 说明已提示这些目录未生成。
+- 兼容性：`--mode` 为可选参数，默认行为与 1.2.0 一致；full 模式产物逐字节不变，已安装副本可直接覆盖升级。
+
 ## [1.2.0] - 2026-12-02
 
 ### 新增

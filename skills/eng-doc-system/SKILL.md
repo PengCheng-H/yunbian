@@ -1,6 +1,6 @@
 ---
 name: eng-doc-system
-version: 1.2.0
+version: 1.2.1
 description: 为一个既有或新建软件项目建立一套独立的、软件工程风格的文档体系（docs/ 目录）与运行期交付流水线，包括 agent 边界规则、人机协同工序地图（S0–S10 + 提交工序、四道人门禁 + CI）、PRD、Design、架构、测试、人机协作备忘录、阻塞清单、版本归档与计划、CI/CD、配置清单、内嵌 Markdown 帮助手册与版本中心，并支持嵌入已有项目、在线阅读、对接飞书/Notion 等知识库。当用户要求"给项目补文档/建立文档规范/沉淀 AI 协作规则/搭知识库/文档体系/AGENTS.md/版本归档/编排研发流程"或需要把某个项目的文档做法复制到别的项目时使用本 skill。
 agent_created: true
 ---
@@ -79,7 +79,7 @@ S0 人写备忘录 → S1 澄清立项(G1) → S2 PRD → S3 设计(G3) → S4 �
 - 知识库：默认不接；用户说要接飞书/Notion 时按 `references/knowledge-base.md`。
 
 ### Step 3 — 生成骨架
-- 运行 `python3 scripts/init_doc_system.py <目标项目根目录> [--project-name 名称] [--mode full|lite]`。
+- 运行 `python3 scripts/init_doc_system.py <目标项目根目录> [--name 名称] [--mode full|lite]`。
 - 脚本从 `assets/doc-kit/` 复制模板，替换 `{{PROJECT_NAME}}` 等占位符，创建全部目录与 README 索引；不覆盖已存在的同名文件（除非 `--force`）。
 - `WORKFLOW.md.tpl` 会生成 `docs/WORKFLOW.md`（11 阶段 + S6.5 提交工序 + 门禁 + 热修 + 双闭环）；生成后按项目真实分支模型/tag 号段/远端名填充其 `<!-- TODO -->`。
 - 手工补充：把勘察到的真实技术栈、命令、配置键填进对应模板。
@@ -99,7 +99,7 @@ S0 人写备忘录 → S1 澄清立项(G1) → S2 PRD → S3 设计(G3) → S4 �
 - 飞书同步：按 `references/knowledge-base.md` 与 `scripts/sync_feishu.py` 做单向"生成覆盖"，绝不双向 diff。
 
 ### Step 7 — 验收
-- 用 `scripts/verify_doc_system.py <项目根目录>` 检查必备文件、索引链接、占位符残留、AGENTS.md 行数。
+- 用 `scripts/verify_doc_system.py <项目根目录> [--mode full|lite]` 检查必备文件、索引链接、占位符残留、AGENTS.md 行数。`--mode` 须与初始化时一致（lite 不要求被跳过的 `config/`、`help/`）。
 - 输出给用户：生成了什么、需要人工补什么、如何在线看、如何接知识库。
 
 ## Bundled Resources

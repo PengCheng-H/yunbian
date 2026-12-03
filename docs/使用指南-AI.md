@@ -47,7 +47,7 @@ skill 是一份**按需加载的能力包**（方法论 + 模板 + 脚本），�
 2. 按勘察结果填充 `<!-- TODO -->`：技术栈、命令、配置键、业务模块。
 3. **必须定制 `docs/WORKFLOW.md` 的 3 处 TODO**（分支模型、tag 分支与号段、远端名），否则工序无法执行。
 4. 填 `docs/context.md`（现状快照）、`docs/note.md`（在途诉求）、`docs/blockers.md`（人工事项）。
-5. 跑 `scripts/verify_doc_system.py <项目根>`，确认 `必备文件 16/16`、无断链。
+5. 跑 `scripts/verify_doc_system.py <项目根> [--mode full|lite]`，确认 `必备文件 16/16`（lite 为 `14/14`）、无断链。`--mode` 必须与初始化时一致。
 
 ### 阶段 C：运行期（之后每个诉求）
 
@@ -107,7 +107,7 @@ skill 是一份**按需加载的能力包**（方法论 + 模板 + 脚本），�
 ## 七、自检清单（执行完对照）
 
 **初始化后**
-- [ ] `verify_doc_system.py` 报 `必备文件 16/16`、`{占位符} 残留: 0`
+- [ ] `verify_doc_system.py` 报 `必备文件 16/16`（lite 为 `14/14`）、`{占位符} 残留: 0`
 - [ ] `docs/WORKFLOW.md` 的 3 处 TODO 已按项目定制
 - [ ] `docs/context.md` 写的是"现在是什么样"，不是计划
 - [ ] `docs/README.md` 有目录↔工序映射表

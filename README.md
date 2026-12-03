@@ -13,7 +13,7 @@
 
 | Skill | 版本 | 一句话 | 适用 |
 |-------|------|--------|------|
-| [eng-doc-system](./skills/eng-doc-system/) | 1.2.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线** | 任何有代码、要长期维护的项目 |
+| [eng-doc-system](./skills/eng-doc-system/) | 1.2.1 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线** | 任何有代码、要长期维护的项目 |
 
 ---
 
@@ -82,7 +82,7 @@ yunbian/                          # 仓库根（本项目）
 |------|------|------|
 | 仓库脚本语法 | `bash -n scripts/*.sh` | 防低级语法错误 |
 | skill 包自检 | `./scripts/verify.sh` | 结构 / frontmatter / 版本三处一致 / 脚本语法 / 模板内部链接 |
-| 端到端生成 | `init_doc_system.py` → `verify_doc_system.py`（临时目录） | 防"模板看着对、生成就断链" |
+| 端到端生成 | `init_doc_system.py` → `verify_doc_system.py`（临时目录，full 与 lite 双跑） | 防"模板看着对、生成就断链" |
 
 **红灯即打回**——CI 失败不进入后续工序。本地提交前先跑：
 
@@ -90,7 +90,7 @@ yunbian/                          # 仓库根（本项目）
 ./scripts/verify.sh
 ```
 
-> 已知缺口：`--mode lite` 的产物尚未纳入门禁。`init_doc_system.py` 在 lite 下跳过 `config/ help/ audit/`，而 `verify_doc_system.py` 仍将其列为必备文件，二者不一致，待修复后解禁。
+> 验收口径随模式走：`init` 用什么 `--mode`，`verify` 就用什么 `--mode`（lite 不要求被跳过的 `config/`、`help/`）。两者不一致时校验会误报缺文件。
 
 ---
 

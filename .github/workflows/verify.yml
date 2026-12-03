@@ -50,10 +50,7 @@ jobs:
       - name: skill 包自检（结构 / frontmatter / 版本一致 / 脚本语法 / 模板链接）
         run: ./scripts/verify.sh
 
-      # 注意：lite 模式暂未纳入门禁 —— init --mode lite 会跳过 config/help/audit，
-      # 而 verify_doc_system.py 仍把这三项列为必备，故 lite 产物必然校验失败。
-      # 待该不一致修复后再解禁。
-      - name: 端到端生成验证（临时目录，不污染仓库）
+      - name: 端到端生成验证（full 模式）
         run: |
           set -euo pipefail
           TMP="$(mktemp -d)"
@@ -61,3 +58,12 @@ jobs:
 
           python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目
           python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
+
+      - name: 端到端生成验证（lite 模式）
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode lite
+          python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" --mode lite

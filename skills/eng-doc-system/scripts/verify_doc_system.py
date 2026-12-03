@@ -2,18 +2,21 @@
 """
 验收检查：确认目标项目的文档体系骨架完整、运行期工序完整、索引链接有效、无占位符残留。
 
-用法：python3 verify_doc_system.py <目标项目根目录>
+用法：python3 verify_doc_system.py <目标项目根目录> [--mode full|lite]
 
 检查项：
-  1. 必备文件（含 docs/WORKFLOW.md）
+  1. 必备文件（含 docs/WORKFLOW.md）；--mode lite 时不含 lite 主动跳过的目录
   2. 运行期工序结构（S0–S10、S6.5、四道人门禁 + CI、留痕、热修、DoD、Mermaid）
   3. docs/README.md 的"目录 ↔ 工序"映射表
   4. 相对链接有效性（跳过 versions/archive 历史快照）
   5. 未替换的 {{占位符}} 与 <!-- TODO -->
   6. AGENTS.md 行数与推荐章节
+
+退出码：0 = 无错误（可能有警告），1 = 有错误，2 = 参数/路径错误。
 """
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -36,6 +39,10 @@ REQUIRED = [
     "docs/cicd/README.md",
     "docs/help/README.md",
 ]
+
+# --mode lite 时 init_doc_system.py 主动跳过、因而不作为必备的产物。
+# 必须与 init_doc_system.py 的 LITE_SKIP 语义保持一致。
+LITE_OPTIONAL = {"docs/config/README.md", "docs/help/README.md"}
 
 # 运行期工序的最低结构要求：键=检查项，值=判定函数
 WORKFLOW_CHECKS = {
@@ -107,15 +114,23 @@ def check_links(root: Path, warnings: list[str]) -> None:
 
 
 def main() -> int:
-    root = Path(sys.argv[1]).expanduser().resolve() if len(sys.argv) > 1 else Path.cwd()
+    ap = argparse.ArgumentParser(description="Verify an engineering doc system skeleton")
+    ap.add_argument("target", nargs="?", default=".", help="target project root directory")
+    ap.add_argument("--mode", choices=["full", "lite"], default="full",
+                    help="与 init_doc_system.py 的 --mode 保持一致（lite 不要求被跳过的目录）")
+    args = ap.parse_args()
+
+    root = Path(args.target).expanduser().resolve()
     if not root.is_dir():
         print(f"ERROR: not a directory: {root}", file=sys.stderr)
         return 2
 
+    required = [r for r in REQUIRED if args.mode == "full" or r not in LITE_OPTIONAL]
+
     problems: list[str] = []
     warnings: list[str] = []
 
-    for rel in REQUIRED:
+    for rel in required:
         if not (root / rel).is_file():
             problems.append(f"缺失必备文件: {rel}")
 
@@ -147,8 +162,9 @@ def main() -> int:
         todo_count += t.count("<!-- TODO -->")
 
     print(f"验收结果: {root}")
+    print(f"  模式: {args.mode}")
     missing = sum(1 for p in problems if p.startswith("缺失"))
-    print(f"  必备文件: {len(REQUIRED) - missing}/{len(REQUIRED)}")
+    print(f"  必备文件: {len(required) - missing}/{len(required)}")
     print(f"  {{占位符}} 残留: {placeholder} 处 | <!-- TODO --> 标记: {todo_count} 处（需人工填充）")
     if problems:
         print("\n错误:")

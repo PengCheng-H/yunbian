@@ -8,20 +8,71 @@
 行为：
   - 复制 assets/doc-kit 下全部模板到目标项目，替换 {{PROJECT_NAME}} 等占位符。
   - 默认不覆盖已存在的同名文件（除非 --force）。
-  - 只新增文件，不改动业务代码；--mode lite 时跳过 ADR / 审计 / 帮助手册 / 独立站点。
+  - 只新增文件，不改动业务代码；--mode lite 时跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录，
+    并把指向这些未生成产物的相对链接降级为纯文本（避免生成即死链）。
   - 输出生成清单与 TODO 提示。
 """
 from __future__ import annotations
 
 import argparse
+import posixpath
 import re
-import shutil
 import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent / "assets" / "doc-kit"
 
 LITE_SKIP = {"architecture/adr", "audit", "help", "config", "cicd/04-发布记录.md.tpl"}
+
+# lite 模式下不会生成的产物（相对项目根）。指向这些位置的链接会被降级为纯文本，
+# 否则生成的文档一落地就是死链（verify_doc_system.py 会全部报出来）。
+LITE_SKIP_OUTPUTS = (
+    "docs/config/",
+    "docs/help/",
+    "docs/audit/",
+    "docs/architecture/adr/",
+    "docs/cicd/04-发布记录.md",
+)
+
+LINK_RE = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
+EXTERNAL_PREFIXES = ("http://", "https://", "#", "mailto:", "/", "file:")
+
+LITE_NOTE = (
+    "> **lite 模式**：本体系未生成 `config/`、`help/`、`audit/`、`architecture/adr/`、"
+    "`cicd/04-发布记录.md`，指向它们的条目已降级为纯文本（不是链接）。"
+    "需要时改用完整模式重跑，或从 `eng-doc-system` 模板单独补齐。\n"
+)
+
+
+def _under(path: str, prefixes: tuple[str, ...]) -> bool:
+    p = path.rstrip("/")
+    for pre in prefixes:
+        if p == pre.rstrip("/") or (pre.endswith("/") and p.startswith(pre)):
+            return True
+    return False
+
+
+def degrade_lite_links(text: str, dst_rel: str) -> str:
+    """把指向 lite 未生成产物的相对链接改为纯文本（保留标签文字）。"""
+    base = posixpath.dirname(dst_rel)
+
+    def repl(m: re.Match[str]) -> str:
+        label, target = m.group(1), m.group(2).strip()
+        if not target or target.startswith(EXTERNAL_PREFIXES) or " " in target:
+            return m.group(0)
+        resolved = posixpath.normpath(posixpath.join(base, target.split("#")[0]))
+        return label if _under(resolved, LITE_SKIP_OUTPUTS) else m.group(0)
+
+    return LINK_RE.sub(repl, text)
+
+
+def insert_lite_note(text: str) -> str:
+    """在首个一级标题之后插入 lite 说明，便于读者一眼看出哪些目录被跳过。"""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.startswith("# "):
+            return "".join(lines[: i + 1]) + "\n" + LITE_NOTE + "".join(lines[i + 1 :])
+    return LITE_NOTE + text
 
 
 def main() -> int:
@@ -68,6 +119,10 @@ def main() -> int:
         dst.parent.mkdir(parents=True, exist_ok=True)
         text = src.read_text(encoding="utf-8")
         text = text.replace("{{PROJECT_NAME}}", name).replace("{{TARGET}}", name)
+        if args.mode == "lite":
+            text = degrade_lite_links(text, dst_rel)
+            if dst_rel == "docs/README.md":
+                text = insert_lite_note(text)
         dst.write_text(text, encoding="utf-8")
         created.append(dst_rel)
 

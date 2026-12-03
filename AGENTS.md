@@ -22,7 +22,7 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前：`eng-doc-system` 1.2.0（工程文档体系 + 人机协同交付流水线）。
+当前：`eng-doc-system` 1.2.1（工程文档体系 + 人机协同交付流水线）。
 
 ## 2. 目录结构
 
@@ -59,6 +59,8 @@ python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示
 python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
 rm -rf "$TMP"
 ```
+
+> `init` 与 `verify` 的 `--mode` 必须一致（`full`/`lite`）；不一致会误报"缺失必备文件"。
 
 CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 时自动跑同一套检查（ubuntu + macOS 双跑）。
 **红灯即打回**，不要靠 `--no-verify` 绕过；本地提交前先跑 `./scripts/verify.sh`。

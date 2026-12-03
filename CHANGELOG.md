@@ -2,6 +2,23 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.2] - 2026-12-03
+
+### 修复
+- **`--mode lite` 产物必然验收失败**（`repo-v1.1.1` 登记的已知问题）：`init_doc_system.py` 在 lite 下跳过 `config/`、`help/`、`audit/`、`architecture/adr/`、`cicd/04-发布记录.md`，而 `verify_doc_system.py` 仍将其列为必备，实测报「14/16 必备文件 + 4 处断链」。两端一并修正，详见 `skills/eng-doc-system/CHANGELOG.md` [1.2.1]：
+  - `verify_doc_system.py` 新增 `--mode full|lite`，lite 下 `config/`、`help/` 不再计入必备。
+  - `init_doc_system.py` 在 lite 生成时把指向未生成产物的相对链接降级为纯文本，并在 `docs/README.md` 顶部插入 lite 说明，消除"生成即死链"。
+- `SKILL.md`：修正 `--project-name` → `--name` 笔误（脚本不接受前者）。
+
+### 变更
+- 收录 `eng-doc-system` **1.2.1**（PATCH，默认行为不变，可直接覆盖升级）：`VERSION` / `SKILL.md` frontmatter / skill `CHANGELOG.md` 三处同步。
+- CI 恢复 lite 门禁：`verify.yml` 的端到端步骤拆为 full / lite 两条，lite 以 `--mode lite` 验收。
+- 文档同步：`README.md`（版本表、CI 门禁表、删除"已知缺口"改为模式一致性提示）、`AGENTS.md`（当前版本、端到端命令补 lite）、`docs/使用指南-AI.md` 与 `docs/使用指南-人.md`（验收口径随模式）。
+
+### 说明
+- 仅仓库层与 skill 脚本层改动，未改任何 `.tpl` 模板；full 模式产物逐字节不变。
+- lite 产物中 `WORKFLOW.md` 仍以纯文本提到 `docs/audit/` 等落点，属流程指引（非链接），README 顶部说明已提示这些目录未生成、按需自建。
+
 ## [repo-v1.1.1] - 2026-12-03
 
 ### 新增
@@ -11,9 +28,9 @@
 - `README.md`：新增徽章（verify 状态 / 最新 `repo-v*` tag / Python 版本）、「CI 门禁」小节、目录树补 `.github/workflows/`。
 - `AGENTS.md`：常用命令补充 CI 触发条件与本地对应命令。
 
-### 已知问题（未修复）
+### 已知问题（`repo-v1.1.2` 已修复）
 - `init_doc_system.py --mode lite` 与 `verify_doc_system.py` 的必备清单不一致：lite 跳过 `config/`、`help/`、`audit/`，而校验脚本仍将其列为必备，实测 lite 产物为「14/16 必备文件 + 4 处断链」，必然失败。
-  - 因此 lite 模式**暂未纳入 CI**；修复涉及 skill 脚本行为变更，需同步 skill 的 `VERSION` 与 `CHANGELOG.md`（skill 层 PATCH），单独立项处理。
+  - 当时未纳入 CI；修法见 `repo-v1.1.2`（校验脚本加 `--mode`，初始化脚本在 lite 下降级死链）。
 
 ### 说明
 - 仅仓库层变更，未改动 `skills/eng-doc-system/` 下任何文件；skill 版本仍为 1.2.0，已安装副本无需重装。
