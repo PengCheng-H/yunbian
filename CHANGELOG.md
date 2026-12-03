@@ -2,6 +2,18 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.11] - 2026-12-03
+
+### 修复
+- **CI 工作流自己跑不起来**：`repo-v1.1.10` 推送后 verify run 立即 failure，`jobs` 数为 0——YAML 解析失败，连 job 都没生成。原因是 `run: |` 块里的 Python heredoc **顶格写**（缩进与 `run:` 齐平），YAML 把它当成顶层键。三处 heredoc 体与三个 `PY` 结束符全部补上块内缩进后恢复正常（本地用 pyyaml 解析 + 逐段执行验证通过）。
+- **`set -e` 下的 `$?` 陷阱**：防护步骤写了 `python3 ...; [ $? -eq 2 ] || ...`，命令非零时 `set -e` 当场退出，`$?` 永远执行不到，表现为"脚本静默 exit 2"。改为 `set +e` → 存 `rc` → `set -e` 再断言。
+
+### 新增
+- CI 新增「工作流自身可解析」步骤：`pip install pyyaml` 后解析本工作流并断言有 `jobs` 与 `steps`。**反向验证过**：用顶格 heredoc 的坏文件跑，精确报 `ScannerError` 并 exit 1，提示直指"heredoc 缩进顶格"。
+
+### 说明
+- 教训：改工作流必须本地先解析一次。此前 `verify.sh` 只检查 `scripts/*.sh` 与 skill 内脚本语法，**不覆盖 CI 工作流自身**——这类错误 commit 阶段完全无感，只有推上去才炸。
+
 ## [repo-v1.1.10] - 2026-12-03
 
 ### 修复

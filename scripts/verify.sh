@@ -183,6 +183,30 @@ else
 fi
 rm -rf "$SC_TMP"
 
+# 7. CI 工作流可解析：run: 块里的 heredoc 顶格写会让 YAML 当成顶层键，
+#    这种错误 commit 阶段完全无感，推上去才发现"jobs 数为 0"。
+echo ""
+echo "== CI 工作流 =="
+if [ -f "$REPO_ROOT/.github/workflows/verify.yml" ]; then
+  if python3 -c 'import yaml' 2>/dev/null; then
+    if python3 - "$REPO_ROOT/.github/workflows/verify.yml" <<'PY' 
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+assert isinstance(d, dict) and d.get("jobs"), "缺少 jobs"
+for name, job in d["jobs"].items():
+    assert job.get("steps"), f"{name} 缺少 steps"
+print(f"  ✓ 工作流可解析（jobs: {', '.join(d['jobs'])}）")
+PY
+    then :; else
+      fail "工作流 YAML 解析失败（检查 run: 块内 heredoc 缩进）"
+    fi
+  else
+    warn "未安装 pyyaml，跳过工作流解析检查（pip install pyyaml）"
+  fi
+else
+  warn "未找到 .github/workflows/verify.yml"
+fi
+
 echo ""
 echo "================================"
 if [ $FAIL -eq 0 ]; then

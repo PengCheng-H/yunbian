@@ -40,6 +40,23 @@ jobs:
           bash --version | head -1
           python3 --version
 
+      - name: 工作流自身可解析
+        run: |
+          set -euo pipefail
+          # run: 块里的 heredoc 若顶格写（缩进与 run: 齐平），YAML 会当成顶层键，
+          # 整个工作流解析失败、连 job 都不生成——2026-12-03 实际翻车过一次。
+          # 这里在 CI 里显式断言，别让"提交了跑不起来的工作流"再次发生。
+          # pyyaml 不在 runner 的默认依赖里，显式装（上有 setup-python）。
+          python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          python3 - <<'PY'
+          import yaml
+          d = yaml.safe_load(open('.github/workflows/verify.yml', encoding='utf-8'))
+          assert d.get('jobs'), '没有 jobs'
+          for name, job in d['jobs'].items():
+              assert job.get('steps'), f'{name} 没有 steps'
+              print(f'  ✓ {name}: {len(job["steps"])} 步')
+          PY
+
       - name: 仓库脚本语法
         run: |
           set -euo pipefail
@@ -82,29 +99,29 @@ jobs:
 
           python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
           python3 - "$TMP/docs/.doc-system.json" "$VER" <<'PY'
-import json, sys
-m = json.load(open(sys.argv[1], encoding="utf-8"))
-assert m["version"] == sys.argv[2], f"台账版本应为 {sys.argv[2]}，实际 {m['version']}"
-assert m["history"] and m["history"][-1]["note"] == "首次生成", m["history"]
-print("台账首次生成记录正确")
-PY
+          import json, sys
+          m = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert m["version"] == sys.argv[2], f"台账版本应为 {sys.argv[2]}，实际 {m['version']}"
+          assert m["history"] and m["history"][-1]["note"] == "首次生成", m["history"]
+          print("台账首次生成记录正确")
+          PY
 
           python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
           python3 - "$TMP/docs/.doc-system.json" "$VER" <<'PY'
-import json, sys
-m = json.load(open(sys.argv[1], encoding="utf-8"))
-assert len(m["history"]) == 2, f"增量重跑应追加历史，实际 {len(m['history'])} 条"
-assert m["history"][-1]["kept"] > 0, "增量重跑应有 kept 计数"
-assert m["version"] == sys.argv[2], "增量重跑不应谎报版本"
-print("台账增量记录正确")
-PY
+          import json, sys
+          m = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert len(m["history"]) == 2, f"增量重跑应追加历史，实际 {len(m['history'])} 条"
+          assert m["history"][-1]["kept"] > 0, "增量重跑应有 kept 计数"
+          assert m["version"] == sys.argv[2], "增量重跑不应谎报版本"
+          print("台账增量记录正确")
+          PY
 
           python3 - "$PWD/skills/eng-doc-system/VERSION" "$TMP/docs/.doc-system.json" <<'PY'
-import json, sys
-p = sys.argv[1]
-m = json.load(open(sys.argv[2], encoding="utf-8")); m["version"] = "0.0.1"
-json.dump(m, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
-PY
+          import json, sys
+          p = sys.argv[1]
+          m = json.load(open(sys.argv[2], encoding="utf-8")); m["version"] = "0.0.1"
+          json.dump(m, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
+          PY
           OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" 2>&1 || true)"
           printf '%s' "$OUT" | grep -q '骨架由 skill 0.0.1 生成' \
             || { echo "✗ 旧骨架未被识别"; echo "$OUT"; exit 1; }
@@ -125,7 +142,13 @@ PY
           check "$HOME"
           check "/"
           check "$PWD"
-          python3 "$S" "" >/dev/null 2>&1; [ $? -eq 2 ] || { echo "✗ 空路径退出码不是 2"; exit 1; }
+          # 退出码必须精确为 2（参数错误）。注意 set -e 下不能写
+          # `cmd; [ $? -eq 2 ]` —— 命令一旦非零就当场退出，$? 永远执行不到。
+          set +e
+          python3 "$S" "" >/dev/null 2>&1
+          rc=$?
+          set -e
+          [ "$rc" -eq 2 ] || { echo "✗ 空路径退出码为 $rc，应为 2"; exit 1; }
           echo "危险路径均以 exit 2 拒绝"
 
           # --audit 只读，必须在防护之前放行（接入存量项目时目标就是仓库根）
