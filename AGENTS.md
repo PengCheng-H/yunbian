@@ -22,7 +22,7 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前：`eng-doc-system` 1.2.1（工程文档体系 + 人机协同交付流水线）。
+当前：`eng-doc-system` 1.3.0（工程文档体系 + 人机协同交付流水线）。
 
 ## 2. 目录结构
 
@@ -40,6 +40,8 @@ skills/<name>/
 
 1. **单一真源**：同一信息只写一处。`SKILL.md` 只放"何时用、怎么用、资源在哪"，细节放 `references/`；`references/` 不重复粘贴模板正文，模板只在 `assets/`。
 2. **模板必须可生成**：`.tpl` 里的相对链接、目录结构、`{{占位符}}` 必须能被 `init_doc_system.py` 正确落地。改模板后必须实测。
+   - 涉及 `--mode lite` 跳过的目录时，用 `{{#full}}…{{/full}}` / `{{#lite}}…{{/lite}}` 条件块给出两种表述（**须写在同一行内**，详见 `skills/eng-doc-system/references/doc-templates.md`「模板语法」）。
+   - 验收：full 与 lite 两种模式各跑一遍 `init` + `verify`（`--mode` 必须配对），full 产物须与改动前逐字节一致。
 3. **版本三段**：skill 的 `VERSION` / `SKILL.md` frontmatter `version` / `CHANGELOG.md` 最新条目三者必须一致。
 4. **不跨 skill 依赖**：一个 skill 目录复制走就能独立工作。
 5. **中文交付**：文档默认简体中文；代码/命令/字段名用英文。

@@ -2,6 +2,21 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.3] - 2026-12-03
+
+### 新增
+- 收录 `eng-doc-system` **1.3.0**（MINOR）：模板条件块 `{{#full}}…{{/full}}` / `{{#lite}}…{{/lite}}`，一份模板同时给出两种模式的表述，生成时按 `--mode` 裁剪。
+
+### 变更
+- **lite 产物从"删链接"升级为"给替代落点"**：`WORKFLOW.md`、`README.md`、`AGENTS.md`、`versions/README.md`、`architecture/README.md`、`context.md`、`cicd/README.md` 中凡指名 `audit/`、`help/`、`config/`、`architecture/adr/`、`cicd/04-发布记录.md` 的句子/表格行/Mermaid 标签，均改用条件块；lite 下给出可执行落点（如 ADR 写进 `01-系统架构.md` 决策小节、热修根因写进 `changelog.md` 事故条目）。
+- `init_doc_system.py`：新增 `apply_mode()`（整行条件块丢弃时连换行去掉；跨行未闭合直接报错）、`LITE_NOTE` 措辞更新；`degrade_lite_links()` 降为兜底。
+- `references/doc-templates.md`：新增「模板语法」章节（两种标记、三条硬规则、何时用、验收要求）。
+- 文档同步：`README.md`（版本表 1.3.0）、`AGENTS.md`（当前版本 + §3.2 模板条件块约定与双模式验收）。
+
+### 说明
+- 兼容性：`full` 模式产物与 `repo-v1.1.2` **逐字节一致**（已用 `git archive` 取旧脚本对比验证）；不带条件块的模板行为不变。
+- CI 无需改动：full / lite 两条端到端步骤已覆盖新机制。
+
 ## [repo-v1.1.2] - 2026-12-03
 
 ### 修复

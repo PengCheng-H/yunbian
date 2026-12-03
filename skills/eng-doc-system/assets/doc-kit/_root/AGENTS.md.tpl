@@ -76,9 +76,9 @@
 | 技术设计 | `docs/design/` | 方案与规范 |
 | 架构决策 | `docs/architecture/` | 架构与 ADR |
 | 测试体系 | `docs/testing/` | 分层与执行 |
-| 配置清单 | `docs/config/` | 环境变量与开关 |
+{{#full}}| 配置清单 | `docs/config/` | 环境变量与开关 |{{/full}}
 | CI/CD | `docs/cicd/` | 发布与回滚 |
-| 帮助手册 | `docs/help/` | 用户使用说明 |
+{{#full}}| 帮助手册 | `docs/help/` | 用户使用说明 |{{/full}}
 | 变更记录 | `docs/changelog.md` | 版本历史 |
 
 ## 7. 有意偏离设计文档

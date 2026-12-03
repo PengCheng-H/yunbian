@@ -16,7 +16,7 @@
 
 ## 四、关键技术决策
 
-<!-- TODO: 决策 + 原因，详细取舍见 architecture/adr/ -->
+<!-- TODO: 决策 + 原因{{#full}}，详细取舍见 architecture/adr/{{/full}}{{#lite}}，取舍理由直接写在本节{{/lite}} -->
 
 ## 五、Mock/未接入清单
 

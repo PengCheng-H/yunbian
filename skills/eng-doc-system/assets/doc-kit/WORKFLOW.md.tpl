@@ -16,7 +16,7 @@ flowchart TD
     S1 --> G1{"G1 需求门<br/>人确认范围/优先级"}
     G1 -->|通过| S2["S2 PRD 细化<br/>docs/prd/"]
     G1 -->|打回| S0
-    S2 --> S3["S3 技术设计<br/>docs/design/ + ADR"]
+    S2 --> S3["S3 技术设计<br/>docs/design/{{#full}} + ADR{{/full}}"]
     S3 --> G3{"G3 设计门<br/>人确认方案/取舍"}
     G3 -->|通过| S4["S4 测试设计<br/>测试策略 + 用例"]
     G3 -->|打回| S3
@@ -25,16 +25,16 @@ flowchart TD
     G5 -->|就绪| S6["S6 编码实现<br/>遵循 AGENTS.md"]
     G5 -->|不齐| S5
     S6 --> CP["S6.5 提交·打tag·推送<br/>commit + tag + push"]
-    CP --> S7["S7 测试执行<br/>产物验收 + audit"]
+    CP --> S7["S7 测试执行<br/>产物验收{{#full}} + audit{{/full}}"]
     S7 --> CI{"CI 自动门禁<br/>lint/test/typecheck 全绿"}
     CI -->|红| S6
     CI -->|绿| G7{"G7 发布门<br/>人核对 DoD + 抽验"}
     G7 -->|通过| S8["S8 变更单 + 部署<br/>人工确认话术"]
     G7 -->|不通过| S6
-    S8 --> S9["S9 版本归档同步<br/>changelog + implemented + 帮助 + 知识库"]
+    S8 --> S9["S9 版本归档同步<br/>changelog + implemented{{#full}} + 帮助{{/full}} + 知识库"]
     S9 --> S10["S10 阻塞回流与复盘<br/>blockers + 经验回写"]
     S10 -.未决项回流.-> S0
-    S10 -.经验回流.-> KB["AGENTS.md 反例 / audit 基线 / skill 模板"]
+    S10 -.经验回流.-> KB["AGENTS.md 反例{{#full}} / audit 基线{{/full}} / skill 模板"]
     S8 -.线上故障触发.-> HF["热修快速通道<br/>止血 → 最小热修 → CI → 发布"]
     HF -.事后补文档.-> S9
 ```
@@ -46,14 +46,14 @@ flowchart TD
 | S0 | Intake | 备忘录 | **人** | `docs/note.md` 一条诉求 |
 | S1 | Triage | 澄清立项 | Agent（人确认） | `docs/context.md` + A/B/C 分级 |
 | S2 | PRD | 需求细化 | Agent（人确认） | `docs/prd/` 模块需求 + 验收标准 |
-| S3 | Design | 技术设计 | Agent（人确认） | `docs/design/` 专题 + ADR |
+| S3 | Design | 技术设计 | Agent（人确认） | `docs/design/` 专题{{#full}} + ADR{{/full}} |
 | S4 | Test Design | 测试设计 | Agent | 测试用例 / 真机清单 |
 | S5 | Planning | 计划拆解 | Agent | `docs/versions/planned/vX.Y.Z-主题.md` |
 | S6 | Implement | 编码实现 | Agent | 代码（遵循 `AGENTS.md`） |
 | S6.5 | Commit | 提交·打tag·推送 | Agent | commit + annotated tag + push |
-| S7 | Verify | 测试执行 + 产物验收 | Agent（人抽验） | 测试报告 + `docs/audit/` |
+| S7 | Verify | 测试执行 + 产物验收 | Agent（人抽验） | 测试报告{{#full}} + `docs/audit/`{{/full}} |
 | S8 | Deploy | 变更单 + 部署 | **人确认** 闸门 | 变更单 + 发布记录 |
-| S9 | Archive | 版本归档同步 | Agent | `changelog` + `implemented/` + 帮助 + 知识库 |
+| S9 | Archive | 版本归档同步 | Agent | `changelog` + `implemented/`{{#full}} + 帮助{{/full}} + 知识库 |
 | S10 | Feedback | 阻塞回流复盘 | 人机 | `docs/blockers.md` + 清理 `note.md` |
 
 ---
@@ -103,8 +103,8 @@ flowchart TD
 
 ### S3 技术设计（Design）— Agent 主笔，人确认
 - **输入**：S2 验收标准 + `context.md` 现状 + 已有 design 专题。
-- **动作**：按 `docs/design/` 专题方案模板写"背景 / 现状 / 方案 / 技术取舍 / 影响面风险 / 实施批次 / 验证方式"；涉及架构决策写 ADR；标注 ⚠️ 历史设计或 📌 现行真源。
-- **产物**：`docs/design/NN-主题.md`（+ `architecture/adr/` 若适用）。
+- **动作**：按 `docs/design/` 专题方案模板写"背景 / 现状 / 方案 / 技术取舍 / 影响面风险 / 实施批次 / 验证方式"；{{#full}}涉及架构决策写 ADR{{/full}}{{#lite}}涉及架构决策写在 `docs/architecture/01-系统架构.md` 的决策小节（lite 未建 `adr/`）{{/lite}}；标注 ⚠️ 历史设计或 📌 现行真源。
+- **产物**：`docs/design/NN-主题.md`{{#full}}（+ `architecture/adr/` 若适用）{{/full}}。
 - **门禁 G3（设计门）**：人确认①方案取舍 ②是否含 DDL/配置/第三方 ③是否触发人工事项（触发则登记 `blockers.md`）。
 
 ### S4 测试设计（Test Design）— Agent
@@ -140,8 +140,8 @@ flowchart TD
 
 ### S7 测试执行 + 产物验收（Verify）— Agent + CI，人抽验
 - **输入**：S4 用例 + S6 代码。
-- **动作**：按 A/B/C 级别跑对应测试范围（A 全量+冒烟 / B 改动端 / C 免测）；真机项按批次执行；把结果与结论写入测试报告、`docs/audit/` 审查报告。
-- **产物**：测试执行报告（含"是否可以发布"结论）+ 审计记录。
+- **动作**：按 A/B/C 级别跑对应测试范围（A 全量+冒烟 / B 改动端 / C 免测）；真机项按批次执行；把结果与结论写入测试报告{{#full}}、`docs/audit/` 审查报告{{/full}}。
+- **产物**：测试执行报告（含"是否可以发布"结论）{{#full}}+ 审计记录{{/full}}。
 - **CI 自动门禁**：lint / 单测 / typecheck 由 CI 自动执行，**红灯直接打回 S6**，不进入人工发布门；机器门禁先过，人才做业务层抽验。
 - **门禁 G7（发布门）**：DoD 同步清单按级别核对完成（见第四节）；发布确认人抽验关键结果并在变更单签字留痕。未通过退回 S6。
 
@@ -156,7 +156,7 @@ flowchart TD
 > 线上 P0 故障不走完整 11 阶段；仍遵守"线上变更人工确认"底线，只是压缩文档环节。
 
 - **触发**：线上故障 / 数据错误 / 资金问题，需立即止血。
-- **步骤**：①**止血**——按 [`DEPLOYMENT.md`](../DEPLOYMENT.md) 回滚决策树执行回滚或功能开关关闭（人工确认）→ ②**定位**——agent 只读排查，根因写入 `docs/audit/` 事故记录 → ③**最小热修**——只改必要代码，走 CI 门禁 → ④**验证发布**——人工确认后按 S8 流程发布 → ⑤**事后补齐**——24h 内在 `changelog.md` 补一行、`versions/implemented/` 补简短归档、`blockers.md` 更新状态，回流 S9。
+- **步骤**：①**止血**——按 [`DEPLOYMENT.md`](../DEPLOYMENT.md) 回滚决策树执行回滚或功能开关关闭（人工确认）→ ②**定位**——agent 只读排查，根因{{#full}}写入 `docs/audit/` 事故记录{{/full}}{{#lite}}写入 `docs/changelog.md` 事故条目{{/lite}} → ③**最小热修**——只改必要代码，走 CI 门禁 → ④**验证发布**——人工确认后按 S8 流程发布 → ⑤**事后补齐**——24h 内在 `changelog.md` 补一行、`versions/implemented/` 补简短归档、`blockers.md` 更新状态，回流 S9。
 - **红线**：热修不得跳过人工确认；不得借热修夹带无关改动；止血优先于根因分析。
 
 ### S9 版本归档同步（Archive）— Agent
@@ -165,16 +165,16 @@ flowchart TD
   - `docs/changelog.md` 记一行（A/B；C 记版本时间线）；
   - [`versions/implemented/vX.Y.Z-主题.md`](./versions/implemented/) 归档，`planned/` 对应文件移入；
   - [`versions/README.md`](./versions/README.md) 时间线加一行；
-  - 用户可见功能 → 更新 [`docs/help/`](./help/) 帮助手册；
+  - 用户可见功能 → {{#full}}更新 [`docs/help/`](./help/) 帮助手册{{/full}}{{#lite}}更新项目内嵌帮助文档（`docs/help/` 为 lite 未生成，按需自建）{{/lite}}；
   - A 级 → 知识库同步（如接入，生成覆盖，不双向 diff）。
-- **产物**：归档完成的版本文档 + 更新的索引与帮助手册。
+- **产物**：归档完成的版本文档 + 更新的索引{{#full}}与帮助手册{{/full}}。
 - **放行到 S10**：单一真源核对通过（同一信息只有一处正文，其余是链接）。
 
 ### S10 阻塞回流与复盘（Feedback）— 人机
 - **输入**：S9 归档 + 全程发现的阻塞 + 本轮踩坑。
 - **动作**：
   - **任务闭环**：在 [`blockers.md`](./blockers.md) 更新状态（待处理/进行中/已解决/暂缓）；从 [`note.md`](./note.md) 删除已交付条目；未决项与暂缓项回流为下一轮 S0 输入。
-  - **经验回流**（流程自我改进）：把本轮踩坑写回三处——`AGENTS.md`"常见反例对照"、`docs/audit/00-审查基线.md` 的维度/评分、`eng-doc-system` skill 模板（若是通用问题）；下次会话同类问题不再重复犯错。
+  - **经验回流**（流程自我改进）：{{#full}}把本轮踩坑写回三处——`AGENTS.md`"常见反例对照"、`docs/audit/00-审查基线.md` 的维度/评分、`eng-doc-system` skill 模板（若是通用问题）{{/full}}{{#lite}}把本轮踩坑写回两处——`AGENTS.md`"常见反例对照"、`eng-doc-system` skill 模板（若是通用问题）{{/lite}}；下次会话同类问题不再重复犯错。
 - **产物**：更新的 `blockers.md` + 清理后的 `note.md` + 沉淀的经验条目。
 - **放行**：流水线双闭环——任务闭环（未决回流 S0）+ 经验闭环（教训回写规范）；下次会话从 S0 重新进入。
 
@@ -202,7 +202,7 @@ flowchart TD
 | 设计文档 | ✅ 结构/接口/交互变更 | ❌ | ❌ |
 | 规划文档 `optimizations.md` | ✅ | ✅ | ❌ |
 | 版本记录 `changelog.md` | ✅ | ✅ | 时间线一行 |
-| 用户帮助 `/help` | ✅ 用户可见必更新 | ✅ 可见交互 | ❌ |
+{{#full}}| 用户帮助 `/help` | ✅ 用户可见必更新 | ✅ 可见交互 | ❌ |{{/full}}
 | AI 上下文 `context.md` | ✅ | ✅ | 约定变更时 |
 | 知识库 | ✅ 推送 | ❌ | ❌ |
 | tag | ✅ `vX.Y.Z` | ✅ `vX.Y.Z` | ✅ `vX.Y.Z` |
@@ -219,7 +219,7 @@ flowchart TD
 4. **门禁必留痕**：每道人门禁的结论写到指定落点（计划头/设计末/变更单），口头确认不算。
 5. **发现即登记**：新阻塞立即写入 `blockers.md`；实现与设计不符写入 `AGENTS.md` 有意偏离。
 6. **故障走热修**：P0 线上故障走热修快速通道——先止血、后根因、最小改动、人工确认，禁止夹带；24h 内补齐文档回流 S9。
-7. **交付即双闭环**：S9 归档 + S10 任务闭环（清 note.md）+ 经验闭环（踩坑回写 AGENTS.md/audit/skill）才算任务完成。
+7. **交付即双闭环**：S9 归档 + S10 任务闭环（清 note.md）+ 经验闭环（踩坑回写 AGENTS.md{{#full}}/audit{{/full}}/skill）才算任务完成。
 8. **文档与代码同仓同 tag**：Markdown 是源，站点/知识库是生成物，不在平台侧二次编辑；commit / tag / push 按 S6.5 执行，推送成功并核验远端一致才算固化。
 9. **tag 号段分清**：功能改动走 `vX.Y.Z`、纯文档/治理改动走 `docs-vX.Y.Z`；rebase 后 tag 必须重打并 force 更新远端旧 tag。
 

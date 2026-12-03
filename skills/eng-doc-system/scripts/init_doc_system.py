@@ -10,6 +10,8 @@
   - 默认不覆盖已存在的同名文件（除非 --force）。
   - 只新增文件，不改动业务代码；--mode lite 时跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录，
     并把指向这些未生成产物的相对链接降级为纯文本（避免生成即死链）。
+  - 模板可用 {{#full}}…{{/full}} / {{#lite}}…{{/lite}} 条件块按模式保留不同表述，
+    条件块须写在同一行内（整行条件块在丢弃时连换行一起去掉）。
   - 输出生成清单与 TODO 提示。
 """
 from __future__ import annotations
@@ -39,9 +41,37 @@ EXTERNAL_PREFIXES = ("http://", "https://", "#", "mailto:", "/", "file:")
 
 LITE_NOTE = (
     "> **lite 模式**：本体系未生成 `config/`、`help/`、`audit/`、`architecture/adr/`、"
-    "`cicd/04-发布记录.md`，指向它们的条目已降级为纯文本（不是链接）。"
+    "`cicd/04-发布记录.md`，文中相关条目已改写为 lite 下可执行的落点。"
     "需要时改用完整模式重跑，或从 `eng-doc-system` 模板单独补齐。\n"
 )
+
+# 模板条件块：{{#full}}...{{/full}} / {{#lite}}...{{/lite}}
+# 整行只含一个条件块时，不匹配则整行删除（用于表格行）；行内使用时只替换片段。
+MODE_BLOCK = re.compile(r"\{\{#(full|lite)\}\}(.*?)\{\{/\1\}\}")
+
+
+def apply_mode(text: str, mode: str, where: str = "") -> str:
+    """按模式裁掉条件块：保留与 mode 匹配的分支，丢弃另一支。
+
+    - 整行条件块（如表格行）在丢弃时连换行一起去掉，避免表格被空行截断。
+    - 行内条件块只替换片段本身。
+    - 处理后仍有残留标记视为模板写错（未闭合 / 跨行），直接报错而非静默漏渲染。
+    """
+    out: list[str] = []
+    for line in text.splitlines(keepends=True):
+        body = line.strip()
+        whole = MODE_BLOCK.fullmatch(body)
+        if whole:
+            if whole.group(1) != mode:
+                continue
+            line = line.replace(body, whole.group(2), 1)
+        line = MODE_BLOCK.sub(lambda m: m.group(2) if m.group(1) == mode else "", line)
+        out.append(line)
+
+    result = "".join(out)
+    if "{{#" in result or "{{/" in result:
+        raise ValueError(f"模板条件块未闭合（条件块须写在同一行内）: {where}")
+    return result
 
 
 def _under(path: str, prefixes: tuple[str, ...]) -> bool:
@@ -118,6 +148,11 @@ def main() -> int:
 
         dst.parent.mkdir(parents=True, exist_ok=True)
         text = src.read_text(encoding="utf-8")
+        try:
+            text = apply_mode(text, args.mode, where=rel)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
         text = text.replace("{{PROJECT_NAME}}", name).replace("{{TARGET}}", name)
         if args.mode == "lite":
             text = degrade_lite_links(text, dst_rel)
