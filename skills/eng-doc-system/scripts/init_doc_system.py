@@ -21,12 +21,27 @@
 from __future__ import annotations
 
 import argparse
+import datetime
+import json
 import posixpath
 import re
 import sys
 from pathlib import Path
 
-KIT = Path(__file__).resolve().parent.parent / "assets" / "doc-kit"
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+KIT = SKILL_ROOT / "assets" / "doc-kit"
+
+# 生成物里的版本台账。记录"这套骨架是哪一版 skill 生成的"，
+# 否则 skill 升级后无法判断某个项目的 docs 是否需要迁移——
+# 只能看出 skill 副本旧了，看不出项目骨架过不过时。
+MANIFEST_REL = "docs/.doc-system.json"
+
+
+def skill_version() -> str:
+    try:
+        return (SKILL_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
 
 LITE_SKIP = {
     "architecture/adr",
@@ -361,6 +376,55 @@ def run_audit(target: Path) -> int:
     return 0
 
 
+def write_manifest(target: Path, name: str, mode: str, created: list[str], kept: list[str],
+                   force: bool = False) -> None:
+    """写 docs/.doc-system.json，记录生成时的 skill 版本。
+
+    语义：
+      - version 是"这套骨架当前所处版本"。
+      - --force 全量重生成 → version 更新为当前 skill 版本。
+      - 不加 --force 且已有台账 → 保留原 version（骨架仍是旧版混着新补的文件），
+        但在 history 里追加一条，注明本次只补了哪些、保留了多少，不做虚假升级。
+    """
+    path = target / MANIFEST_REL
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cur = skill_version()
+
+    old = None
+    if path.is_file():
+        try:
+            old = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            old = None
+
+    entry = {
+        "version": cur,
+        "mode": mode,
+        "generated_at": now,
+        "created": len(created),
+        "kept": len(kept),
+        "note": ("首次生成" if old is None
+                 else ("force 全量重生成" if force else "增量补齐（未覆盖已存在文件）")),
+    }
+
+    if old is None:
+        manifest = {"skill": "eng-doc-system", "project": name, "version": cur,
+                    "mode": mode, "generated_at": now, "history": [entry]}
+    else:
+        manifest = dict(old)
+        manifest["skill"] = "eng-doc-system"
+        manifest.setdefault("project", name)
+        if force:
+            manifest["version"] = cur
+            manifest["mode"] = mode
+            manifest["generated_at"] = now
+        hist = manifest.get("history")
+        manifest["history"] = (hist if isinstance(hist, list) else []) + [entry]
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Initialize an engineering doc system from templates")
     ap.add_argument("target", help="target project root directory")
@@ -371,15 +435,52 @@ def main() -> int:
                     help="只读摸底：扫描既有文档/代码并输出盘点表草稿，不写任何文件")
     args = ap.parse_args()
 
-    target = Path(args.target).expanduser().resolve()
+    # 空路径防护：Path("") / Path(".") 都能 resolve 成当前目录，是合法目录，
+    # 于是"目标存在"检查会放行，把骨架写进调用者的工作目录（实测真的发生过，
+    # 一次测试把 16 个文件写进了仓库根）。这里必须先拦，且要拦得比 is_dir 早。
+    raw = (args.target or "").strip()
+    if raw in ("", ".", "./", ".\\"):
+        print(
+            "ERROR: 目标路径不能为空、不能是当前目录（. / ./）——\n"
+            "       这会直接在调用者的工作目录里生成文档骨架。\n"
+            "       请显式给出项目根目录，例如：init_doc_system.py /path/to/project",
+            file=sys.stderr,
+        )
+        return 2
+
+    target = Path(raw).expanduser().resolve()
     if not target.is_dir():
         print(f"ERROR: target is not a directory: {target}", file=sys.stderr)
         return 2
+
+    # --audit 是只读摸底，必须在下面的写入防护之前放行：
+    # 接入存量项目时的目标本来就是"某个项目的仓库根"，挡掉就没法用了。
+    if args.audit:
+        return run_audit(target)
+
+    # 家目录 / 文件系统根：写进去会污染整台机器，无条件拒绝（不给 --force 例外，
+    # 免得"覆盖已存在文件"这个开关被当成"我确定要写坏系统"用）。
+    if target == Path.home().resolve() or target == Path(target.anchor):
+        print(
+            f"ERROR: 目标是家目录或文件系统根：{target}\n"
+            "       几乎不可能是项目根，拒绝在此生成文档骨架。请改传具体项目目录。",
+            file=sys.stderr,
+        )
+        return 2
+
+    # skill 自身所在的仓库：往里生成等于把模板塞进自己的源码树（实测踩过一次，
+    # 一次测试因空变量把 16 个文件写进了本仓库根目录）。
+    if (target / "skills" / "eng-doc-system" / "SKILL.md").is_file():
+        print(
+            f"ERROR: 目标是 eng-doc-system skill 自身的仓库：{target}\n"
+            "       这里已经是模板源头，不应再生成骨架。请指定别的项目目录。",
+            file=sys.stderr,
+        )
+        return 2
+
     if not KIT.is_dir():
         print(f"ERROR: template kit missing: {KIT}", file=sys.stderr)
         return 2
-    if args.audit:
-        return run_audit(target)
 
     name = args.name or target.name
     created, kept, skipped = [], [], []
@@ -416,8 +517,11 @@ def main() -> int:
         dst.write_text(text, encoding="utf-8")
         created.append(dst_rel)
 
+    write_manifest(target, name, args.mode, created, kept, force=args.force)
+
     print(f"工程文档体系已生成到: {target}")
-    print(f"项目名: {name}   模式: {args.mode}")
+    print(f"项目名: {name}   模式: {args.mode}   skill 版本: {skill_version() or '?'}")
+    print(f"版本台账: {MANIFEST_REL}")
     print(f"\n新建 {len(created)} 个文件:")
     for f in created:
         print(f"  + {f}")

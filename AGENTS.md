@@ -22,7 +22,7 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前：`eng-doc-system` 1.5.0（工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 存量项目接入）。
+当前：`eng-doc-system` 1.7.1（工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 存量项目接入 + 版本自检 + 骨架版本台账）。
 
 ## 2. 目录结构
 
@@ -51,13 +51,16 @@ skills/<name>/
 ## 4. 常用命令
 
 ```bash
-# 安装/更新本仓库 skill 到用户级
+# 安装/更新本仓库 skill 到用户级（顺带写 .install.json 记录来源）
 ./scripts/install.sh eng-doc-system
+
+# 副本是否落后于本仓库（退出码 10 = 有更新）
+bash skills/eng-doc-system/scripts/skill_selfcheck.sh
 
 # skill 包自检（结构 + frontmatter + 模板内部链接）
 ./scripts/verify.sh
 
-# 打 tag + 推送（幂等；消息自动取自 CHANGELOG 对应条目）
+# 打 tag + 推送（幂等；消息自动取自 CHANGELOG 对应条目，条目首句以冒号结尾时会拼上其子项）
 ./scripts/release.sh repo-vX.Y.Z --dry-run   # 先看计划
 ./scripts/release.sh repo-vX.Y.Z
 
@@ -82,7 +85,8 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 2. 改模板 → **同步更新引用它的 README 模板与 doc-templates 说明**（否则必然断链，历史上就踩过 prd 索引指向不存在文件）。
 3. 跑 `./scripts/verify.sh` + 端到端临时目录验证。
 4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter `version`。
-5. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
+5. 改完 skill 内容要跑 `./scripts/install.sh <name>` 更新本机副本，否则 agent 仍加载旧副本。
+6. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
 
 ## 6. 文档导航
 

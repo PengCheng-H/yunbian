@@ -64,7 +64,8 @@ git rev-parse --git-dir >/dev/null 2>&1 || die "当前目录不是 git 仓库：
 TARGET="$(git rev-parse --verify "${AT}^{commit}" 2>/dev/null)" || die "无法解析引用：${AT}"
 TARGET_SHORT="$(git rev-parse --short "$TARGET")"
 
-# 消息：优先 -m；否则取 CHANGELOG 里 [tag] 标题（纯日期时取该节第一条目）；再否则用 tag 名
+# 消息：优先 -m；否则取 CHANGELOG 里 [tag] 标题（纯日期时取该节第一条目）；
+# 条目首句以冒号收尾（内容全在子项里）时把子项补上，避免 tag 消息断在半句。
 derive_msg() {
   local tag="$1" file="${REPO_ROOT}/CHANGELOG.md" head bullet
   [ -f "$file" ] || return 1
@@ -77,7 +78,27 @@ derive_msg() {
       bullet="$(awk -v t="## [${tag}]" '
         index($0, t) == 1 { inside = 1; next }
         inside && /^## / { exit }
-        inside && /^[-*] / { sub(/^[-*][ ]+/, ""); print; exit }' "$file")"
+        inside && !got && /^[-*] / {
+          s = $0; sub(/^[-*][ ]+/, "", s); sub(/[[:space:]]+$/, "", s)
+          first = s; got = 1
+          if (s ~ /[：:]$/) sub_need = 1
+          next
+        }
+        inside && sub_need && /^[[:space:]]+[-*] / {
+          raw = $0
+          match(raw, /^[[:space:]]+/)
+          if (ind == 0) ind = RLENGTH
+          if (RLENGTH != ind) next
+          s = raw; sub(/^[[:space:]]+[-*][ ]+/, "", s); sub(/[[:space:]]+$/, "", s)
+          if (n >= 2) next
+          cand = (n == 0) ? first s : out "；" s
+          if (n > 0 && length(cand) > 240) next
+          out = cand; n++
+        }
+        END {
+          if (!got) exit
+          if (sub_need && n > 0) { print out } else { print first }
+        }' "$file")"
       head="$bullet" ;;
   esac
   [ -n "$head" ] || return 1

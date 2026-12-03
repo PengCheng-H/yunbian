@@ -124,6 +124,65 @@ PY
 LINK_RC=$?
 [ $LINK_RC -ne 0 ] && FAIL=$((FAIL+1))
 
+# 6. 版本自检脚本的行为契约（无元数据要静默、落后要报 10 并给命令）
+echo ""
+echo "== 版本自检脚本 =="
+SC_TMP="$(mktemp -d)"
+cp -R "$SKILLS_DIR/eng-doc-system/." "$SC_TMP/" 2>/dev/null || true
+rm -f "$SC_TMP/.install.json"
+set +e
+sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --quiet 2>&1)"; sc_rc=$?
+set -e
+if [ "$sc_rc" -eq 0 ] && [ -z "$sc_out" ]; then
+  ok "缺 .install.json 时静默退出 0"
+else
+  fail "缺 .install.json 时未静默（rc=${sc_rc}）"
+fi
+printf '{"skill":"eng-doc-system","version":"0.0.1","commit":"0000000000000000000000000000000000000000","repo":"%s","installed_at":"x"}\n' "$REPO_ROOT" > "$SC_TMP/.install.json"
+printf '0.0.1\n' > "$SC_TMP/VERSION"   # 副本自身也必须是旧版，否则不算落后
+set +e
+sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --quiet --force 2>&1)"; sc_rc=$?
+set -e
+if [ "$sc_rc" -eq 10 ]; then
+  ok "副本落后时退出 10"
+else
+  fail "落后未报出（rc=${sc_rc}）"
+fi
+printf '%s' "$sc_out" | grep -q 'install.sh' && ok "提示含更新命令" || fail "提示缺更新命令"
+printf '%s' "$sc_out" | grep -Eq 'PATCH|MINOR|MAJOR' && ok "提示含变更级别" || fail "提示缺变更级别"
+
+# 缓存必须吞不掉尚未处理的更新：写入「上次已查到新版」的缓存，再跑仍须报 10
+set +e
+sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --quiet 2>&1)"; sc_rc=$?
+set -e
+if [ "$sc_rc" -eq 10 ]; then
+  ok "缓存不会吞掉未处理的更新"
+else
+  fail "更新被 24h 缓存吞掉（rc=${sc_rc}）"
+fi
+
+# 离线 + 本地仓库有新版：仍应报出（来源标为未联网），而不是假装通过
+set +e
+sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --offline 2>&1)"; sc_rc=$?
+set -e
+if [ "$sc_rc" -eq 10 ] && printf '%s' "$sc_out" | grep -q '未联网'; then
+  ok "离线时用本地仓库仍能判定落后"
+else
+  fail "离线时的本地仓库判定不对（rc=${sc_rc}）"
+fi
+
+# 离线 + 无可用仓库：必须明说无法判断，退出 0
+printf '{"skill":"eng-doc-system","version":"0.0.1","repo":"/nonexistent/xyz","installed_at":"x"}\n' > "$SC_TMP/.install.json"
+set +e
+sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --offline 2>&1)"; sc_rc=$?
+set -e
+if [ "$sc_rc" -eq 0 ] && printf '%s' "$sc_out" | grep -q 'offline'; then
+  ok "无来源仓库时明确说明无法判断"
+else
+  fail "无来源仓库时行为不对（rc=${sc_rc}）"
+fi
+rm -rf "$SC_TMP"
+
 echo ""
 echo "================================"
 if [ $FAIL -eq 0 ]; then

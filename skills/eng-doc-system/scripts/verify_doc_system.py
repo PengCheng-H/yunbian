@@ -18,9 +18,34 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
+
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+MANIFEST_REL = "docs/.doc-system.json"
+
+
+def skill_version() -> str:
+    try:
+        return (SKILL_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def vtuple(v: str) -> tuple[int, ...]:
+    parts = re.findall(r"\d+", v or "")
+    return tuple(int(p) for p in parts[:3]) if parts else (0, 0, 0)
+
+
+def version_kind(old: str, new: str) -> str:
+    o, n = vtuple(old), vtuple(new)
+    if n[0] != o[0]:
+        return "MAJOR"
+    if n[1] != o[1]:
+        return "MINOR"
+    return "PATCH"
 
 REQUIRED = [
     "AGENTS.md",
@@ -84,6 +109,39 @@ def check_visual_spec(root: Path, warnings: list[str], mode: str = "full") -> No
     for name, keys in VISUAL_SECTIONS.items():
         if not any(any(k in h for k in keys) for h in headings):
             warnings.append(f"{VISUAL_SPEC} 缺少必需小节: {name}")
+
+
+def check_manifest(root: Path, problems: list[str], warnings: list[str]) -> None:
+    """读 docs/.doc-system.json，判断这套骨架是不是旧版 skill 生成的。
+
+    没有台账只提醒不报错：老项目（本机制之前生成的）本来就没有，
+    但这正是"看不出项目该不该迁移"的根因，所以值得提醒一次。
+    """
+    path = root / MANIFEST_REL
+    if not path.is_file():
+        warnings.append(
+            f"缺 {MANIFEST_REL}：无法判断骨架由哪一版 skill 生成。"
+            "重跑 init（加 --force 会覆盖已有内容，先备份）即可补上台账"
+        )
+        return
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        problems.append(f"{MANIFEST_REL} 解析失败: {exc}")
+        return
+
+    made = str(manifest.get("version") or "")
+    cur = skill_version()
+    if not made:
+        warnings.append(f"{MANIFEST_REL} 未记录 version 字段")
+    elif cur and vtuple(made) < vtuple(cur):
+        kind = version_kind(made, cur)
+        warnings.append(
+            f"骨架由 skill {made} 生成，当前 skill 为 {cur}（{kind}）——"
+            "对照 skill 的 CHANGELOG 判断是否需补齐新增模板；迁移由人决定，脚本不改内容"
+        )
+    elif cur and vtuple(made) > vtuple(cur):
+        warnings.append(f"骨架版本 {made} 高于当前 skill {cur}，可能用了更新版本的模板")
 
 
 def is_skipped(path: Path) -> bool:
@@ -236,6 +294,7 @@ def main() -> int:
     check_readme_map(root, warnings)
     check_visual_spec(root, warnings, args.mode)
     check_adoption(root, warnings)
+    check_manifest(root, problems, warnings)
     check_links(root, warnings)
     check_orphans(root, warnings)
 

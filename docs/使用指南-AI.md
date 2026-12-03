@@ -95,6 +95,9 @@ skill 是一份**按需加载的能力包**（方法论 + 模板 + 脚本），�
 4. **不改 `SKILL.md` 的 `name`**：会导致已安装副本失配。
 5. **模板必须可生成**：加模板链接就要加对应 `.tpl`，否则生成即断链（历史踩过 `prd/README` 指向不存在文件）。
 6. **三处版本同步**：`VERSION` / frontmatter `version` / `CHANGELOG.md` 最新条目。
+7. **开工先自检**：会话内首次使用本 skill 时跑一次 `scripts/skill_selfcheck.sh --quiet`；落后就把输出转告用户，然后继续用当前版本干活，不要为等更新中断任务。
+8. **绝不自动更新**：自检只提示。不要代用户执行 `install.sh`，也不要因为看到新版就改动已有产物——版本迁移是用户的决定。
+9. **看得懂骨架版本**：`docs/.doc-system.json` 记录骨架由哪一版 skill 生成。`verify_doc_system.py` 报"骨架由 skill X 生成，当前 Y"时，对照 skill 的 `CHANGELOG.md` 说明差异即可，**不要自己批量重写已有文档**——那会覆盖已填内容。
 
 ---
 

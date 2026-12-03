@@ -72,3 +72,70 @@ jobs:
 
           python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode lite
           python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" --mode lite
+
+      - name: 版本台账验证
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"; TMP2="$(mktemp -d)"
+          trap 'rm -rf "$TMP" "$TMP2"' EXIT
+          VER="$(tr -d '[:space:]' < skills/eng-doc-system/VERSION)"
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+          python3 - "$TMP/docs/.doc-system.json" "$VER" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+assert m["version"] == sys.argv[2], f"台账版本应为 {sys.argv[2]}，实际 {m['version']}"
+assert m["history"] and m["history"][-1]["note"] == "首次生成", m["history"]
+print("台账首次生成记录正确")
+PY
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+          python3 - "$TMP/docs/.doc-system.json" "$VER" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+assert len(m["history"]) == 2, f"增量重跑应追加历史，实际 {len(m['history'])} 条"
+assert m["history"][-1]["kept"] > 0, "增量重跑应有 kept 计数"
+assert m["version"] == sys.argv[2], "增量重跑不应谎报版本"
+print("台账增量记录正确")
+PY
+
+          python3 - "$PWD/skills/eng-doc-system/VERSION" "$TMP/docs/.doc-system.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+m = json.load(open(sys.argv[2], encoding="utf-8")); m["version"] = "0.0.1"
+json.dump(m, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
+PY
+          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" 2>&1 || true)"
+          printf '%s' "$OUT" | grep -q '骨架由 skill 0.0.1 生成' \
+            || { echo "✗ 旧骨架未被识别"; echo "$OUT"; exit 1; }
+          echo "旧骨架版本识别正确"
+
+      - name: init 危险路径防护
+        run: |
+          set -euo pipefail
+          S=skills/eng-doc-system/scripts/init_doc_system.py
+          check() {
+            if python3 "$S" "$@" >/dev/null 2>&1; then
+              echo "✗ 危险路径未被拒绝: $*"; exit 1
+            fi
+          }
+          check ""
+          check "."
+          check "./"
+          check "$HOME"
+          check "/"
+          check "$PWD"
+          python3 "$S" "" >/dev/null 2>&1; [ $? -eq 2 ] || { echo "✗ 空路径退出码不是 2"; exit 1; }
+          echo "危险路径均以 exit 2 拒绝"
+
+          # --audit 只读，必须在防护之前放行（接入存量项目时目标就是仓库根）
+          python3 "$S" "$PWD" --audit >/dev/null 2>&1 \
+            || { echo "✗ --audit 在仓库根被误挡"; exit 1; }
+          echo "--audit 在仓库根仍可用"
+
+          # 防护必须发生在写入之前：仓库里不能凭空多出骨架文件。
+          # 不能用 git status --porcelain 判空——CI 检出后可能有无关脏文件。
+          for f in DEPLOYMENT.md docs/.doc-system.json docs/WORKFLOW.md; do
+            test ! -e "$f" || { echo "✗ 防护失效，写出了 $f"; exit 1; }
+          done
+          echo "仓库未被写入骨架"

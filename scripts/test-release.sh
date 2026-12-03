@@ -25,7 +25,7 @@ git init -q --bare "$T/remote.git"
 git clone -q "$T/remote.git" "$T/w" 2>/dev/null
 cd "$T/w"
 mkdir -p scripts && cp "$SRC/scripts/release.sh" scripts/
-printf '# 变更记录\n\n## [repo-v1.0.0] - 2026-01-01\n\n### 新增\n- 第一条测试条目\n\n## [repo-v2.2.2] - 2026-01-02\n\n- 第二条测试条目\n' > CHANGELOG.md
+printf '# 变更记录\n\n## [repo-v1.0.0] - 2026-01-01\n\n### 新增\n- 第一条测试条目\n\n## [repo-v2.2.2] - 2026-01-02\n\n- 第二条测试条目\n\n## [repo-v2.3.0] - 2026-01-03\n\n### 修复\n- **重复执行撞 already exists**，排查结论：\n  - 排除项：无 hooks、无 alias\n  - 证据：时间戳落在调用起点\n  - 后果：链条断开\n\n## [repo-v2.3.1] - 2026-01-04\n\n- 只有冒号没有子项的条目：\n' > CHANGELOG.md
 git add -A && git commit -qm init
 git push -q -u origin main 2>/dev/null || git push -q -u origin master 2>/dev/null
 
@@ -86,6 +86,28 @@ echo "== 10. --at 给历史提交打 =="
 FIRST="$(git rev-list --max-parents=0 HEAD | head -1)"
 ./scripts/release.sh repo-v3.1.0 --at "$FIRST" --no-push >"$T/10.log" 2>&1; chk 0 $? "exit 0"
 [ "$(git rev-parse repo-v3.1.0^{})" = "$FIRST" ] && { echo "  ✓ 指向指定提交"; pass=$((pass+1)); } || { echo "  ✗ 指向错误"; fail=$((fail+1)); }
+
+echo "== 11. 首条以冒号结尾 → 补子项再收尾 =="
+./scripts/release.sh repo-v2.3.0 --no-push >"$T/11.log" 2>&1; chk 0 $? "exit 0"
+msg="$(git cat-file -p repo-v2.3.0 | sed '1,/^$/d')"
+case "$msg" in
+  *"排查结论：") echo "  ✗ 消息断在冒号（${msg}）"; fail=$((fail+1)) ;;
+  *) echo "  ✓ 不在冒号处截断"; pass=$((pass+1)) ;;
+esac
+case "$msg" in
+  *"排查结论：排除项：无 hooks、无 alias"*) echo "  ✓ 拼上了子项"; pass=$((pass+1)) ;;
+  *) echo "  ✗ 没拼上子项（${msg}）"; fail=$((fail+1)) ;;
+esac
+case "$msg" in
+  *"后果：链条断开"*) echo "  ✗ 展开过多（${msg}）"; fail=$((fail+1)) ;;
+  *) echo "  ✓ 只取前两条，未无限展开"; pass=$((pass+1)) ;;
+esac
+./scripts/release.sh repo-v2.3.1 --no-push >"$T/11b.log" 2>&1; chk 0 $? "exit 0（有冒号但无子项）"
+msg2="$(git cat-file -p repo-v2.3.1 | sed '1,/^$/d')"
+case "$msg2" in
+  "repo-v2.3.1: 只有冒号没有子项的条目：") echo "  ✓ 无子项时原样保留"; pass=$((pass+1)) ;;
+  *) echo "  ✗ 无子项时异常（${msg2}）"; fail=$((fail+1)) ;;
+esac
 
 echo ""
 echo "release 测试：$pass 通过，$fail 失败"

@@ -13,7 +13,7 @@
 
 | Skill | 版本 | 一句话 | 适用 |
 |-------|------|--------|------|
-| [eng-doc-system](./skills/eng-doc-system/) | 1.5.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 存量项目接入** | 任何有代码、要长期维护的项目 |
+| [eng-doc-system](./skills/eng-doc-system/) | 1.7.1 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 存量项目接入 + 版本自检 + 骨架版本台账** | 任何有代码、要长期维护的项目 |
 
 ---
 
@@ -35,6 +35,16 @@
 安装后位置：
 - 用户级：`~/.workbuddy/skills/eng-doc-system/`
 - 项目级：`<项目>/.workbuddy/skills/eng-doc-system/`
+
+安装会在副本里写一份 `.install.json`（来源仓库 / commit / 版本 / 时间）。**副本是静态的**，装完即与仓库脱钩，不会自动更新，所以随时可以自检：
+
+```bash
+bash ~/.workbuddy/skills/eng-doc-system/scripts/skill_selfcheck.sh
+```
+
+落后时会打印版本对比、变更级别（PATCH/MINOR/MAJOR）和更新命令，退出码 10；已是最新、24 小时内已确认无更新、或查不到上游时退出 0。skill 自身也会在会话首次使用时跑一次 `--quiet`。
+
+**它只提示，不会自动更新。** 副本不在 git 管理下，`rsync --delete` 覆盖后本地定制无法恢复；且会话中途换规则会让前后产物自相矛盾。更新始终由人执行。
 
 ### 2. 在项目里生成文档骨架
 
@@ -64,7 +74,7 @@ yunbian/                          # 仓库根（本项目）
 ├── skills/
 │   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
 ├── scripts/
-│   ├── install.sh                # 安装 skill 到用户级或项目级
+│   ├── install.sh                # 安装 skill 到用户级或项目级（并写 .install.json 记录来源）
 │   ├── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
 │   ├── release.sh                # 幂等的打 tag + 推送（可重复执行，不报 already exists）
 │   └── test-release.sh           # release.sh 的回归测试（本地 bare 仓库，不碰网络）
@@ -117,6 +127,8 @@ yunbian/                          # 仓库根（本项目）
 | 远程已有同提交、仅消息字节不同 | 保留远程版本，提示后按已同步处理 |
 
 退出码：`0` 成功（含"无需操作"）／`1` 状态冲突／`2` 参数错误。回归测试：`./scripts/test-release.sh`。
+
+tag 消息默认取自 `CHANGELOG.md` 对应 `[repo-vX.Y.Z]` 条目：标题只有日期时取该节第一条；若该条首句以冒号收尾（内容全在缩进子项里），会自动拼上最浅层的前两条子项，避免消息断在"排查结论："这种半句话上。末尾仍不合适就用 `-m` 手写。
 
 ---
 
