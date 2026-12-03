@@ -2,6 +2,26 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.6] - 2026-12-03
+
+### 新增
+- **存量项目接入层（eng-doc-system 1.5.0，MINOR）**：此前 skill 对"已有代码 + 已有文档"的老项目只有一句"勘察技术栈与现有 docs"，实测 `init` 后旧索引仍指向旧内容、旧笔记成孤儿，而 `verify` 报"骨架完整 16/16、退出码 0"——结构性通过掩盖了内容未接入。
+  - `references/adoption.md`：接入工序 A1 摸底 → A2 盘点 → A3 判废（人确认）→ A4 反推 → A5 校准；判废四选项与判据、代码反推五张来源表、业务流程三角对照、七条反例。
+  - `assets/doc-kit/adoption/00-接入盘点.md.tpl`：六节台账（概况 / 既有文档盘点 / 代码反推 / 三角对照 / 判废决议留痕 / 校准结果）。
+  - `scripts/init_doc_system.py --audit`：只读摸底，输出盘点草稿，不写任何文件。
+  - `scripts/verify_doc_system.py`：孤儿文档检测（`docs/` 下未被索引链接的 `.md`）+ 接入盘点表结构校验。
+  - `assets/doc-kit/audit/README.md.tpl`：审查目录索引（原先 `00-审查基线.md` 无人索引）。
+
+### 修复
+- 索引模板未链子文件：`design/README`（01/05）、`architecture/README`（01 与 ADR 示例）、`help/README`（intro/appendix）、`versions/README`（两个 vX.Y.Z 模板）。此前均为行内代码而非链接，在线站点不可点击，且**新生成的骨架自己就带 8 个孤儿文档**。
+- `init_doc_system.py` 抽出 `dst_rel_for()`，生成与摸底共用同一路径映射。
+- `verify_doc_system.py` 的接入表「待定」检测改为只认表格单元格，避免正文措辞误报。
+
+### 变更
+- 文档体系 **13 类 → 14 类**（新增接入盘点）；`WORKFLOW.md` 总览加前置节点 `A1–A5` 与「前置工序：存量项目接入」小节，S0–S10 不变。
+- **已有文档树会新出现孤儿警告**（退出码仍 0）：旧版模板生成的索引不链子文件。修法是把对应索引行改成链接。
+- 仓库 `README.md`（版本表 + 新增第四类问题）、`AGENTS.md`（当前版本 + 索引必须链子文件的约定）、两份使用指南同步。
+
 ## [repo-v1.1.5] - 2026-12-03
 
 ### 新增

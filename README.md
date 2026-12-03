@@ -13,7 +13,7 @@
 
 | Skill | 版本 | 一句话 | 适用 |
 |-------|------|--------|------|
-| [eng-doc-system](./skills/eng-doc-system/) | 1.4.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范** | 任何有代码、要长期维护的项目 |
+| [eng-doc-system](./skills/eng-doc-system/) | 1.5.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 存量项目接入** | 任何有代码、要长期维护的项目 |
 
 ---
 
@@ -122,10 +122,10 @@ yunbian/                          # 仓库根（本项目）
 
 ## eng-doc-system 是什么
 
-它解决三类问题：
+它解决四类问题：
 
 **① 文档往哪放、谁是真源**
-13 类文档（AGENTS 边界 / WORKFLOW 工序 / PRD / Design / 架构 ADR / 测试 / note / blockers / 版本中心 / 配置 / CI-CD / 帮助手册 / 版本中心）各有唯一落点，`docs/versions/README.md` 一张"信息 → 真源 → 读者"分工表杜绝双真源。Design 之下另有 `05-视觉方案.md`：色值/字号/间距/组件九态/图表规则收口一处，不让视觉约定散落在各专题里。
+14 类文档（AGENTS 边界 / WORKFLOW 工序 / 接入盘点 / PRD / Design / 架构 ADR / 测试 / note / blockers / 版本中心 / 配置 / CI-CD / 帮助手册 / 版本中心）各有唯一落点，`docs/versions/README.md` 一张"信息 → 真源 → 读者"分工表杜绝双真源。Design 之下另有 `05-视觉方案.md`：色值/字号/间距/组件九态/图表规则收口一处，不让视觉约定散落在各专题里。
 
 **② 每个诉求按什么顺序跑、谁确认、何时放行**
 `docs/WORKFLOW.md` 定义 11 阶段 + 1 道提交工序：
@@ -141,7 +141,10 @@ S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 **③ 界面与图表怎么算合规**
 `docs/design/05-视觉方案.md` 是视觉契约的唯一真源（设计稿只作参考）：令牌三层（primitive→semantic→component）、组件九态矩阵、图表硬约束（≤5 系列 / 轴标单位 / 柱图零基准 / 禁 3D 与双 Y 轴）、无障碍基线（4.5:1、焦点可见、44px 热区）、四断点退化规则。它在 S3 产出、G3 检查、S7 按清单验收、审查维度 D5 逐条核对——规定、约束、验收一条线走通。方法论见 `references/visual-spec.md`。
 
-细节读 [`skills/eng-doc-system/SKILL.md`](./skills/eng-doc-system/SKILL.md)，方法论读其 `references/pipeline.md`。
+**④ 老项目怎么接进来**
+代码写了两三年、文档散落甚至没有的项目，跑一次 `init` 只会得到空骨架，且旧索引与新文件并存（两份真源）。所以另有接入工序 A1–A5：只读摸底（`init_doc_system.py --audit`，不写盘）→ 盘点台账 → **人确认判废**（保留 / 合并 / 改写 / 废弃，禁用"待定"）→ 从代码反推模块与业务流程（每条带 `path:line`）→ 校准（孤儿文档 0）。业务流程用「业务 → 文档 → 代码入口」三角对照落表，方法论见 `references/adoption.md`。
+
+细节读 [`skills/eng-doc-system/SKILL.md`](./skills/eng-doc-system/SKILL.md)，方法论读其 `references/pipeline.md` 与 `references/adoption.md`。
 
 ---
 

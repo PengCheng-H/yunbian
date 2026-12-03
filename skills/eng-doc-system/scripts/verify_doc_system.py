@@ -139,6 +139,68 @@ def check_links(root: Path, warnings: list[str]) -> None:
                 warnings.append(f"断链: {md.relative_to(root)} -> {raw}")
 
 
+def check_orphans(root: Path, warnings: list[str]) -> None:
+    """docs/ 下没有任何索引指向的 .md —— 存量接入后最常见的残留。
+
+    链接指向目录时（`./prd/`）视为引用了该目录的 README.md，与体系索引惯例一致。
+    """
+    docs = root / "docs"
+    if not docs.is_dir():
+        return
+    md_files = [p for p in docs.rglob("*.md") if not is_skipped(p) and "archive" not in p.relative_to(docs).parts]
+    link_re = re.compile(r"\[[^\]]*\]\(([^)#\s]+)\)")
+    refs: set[Path] = set()
+    for md in md_files:
+        try:
+            text = md.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for raw in link_re.findall(text):
+            if raw.startswith(("http://", "https://", "mailto:", "file:", "/")):
+                continue
+            try:
+                resolved = (md.parent / raw).resolve()
+            except OSError:
+                continue
+            refs.add(resolved)
+            if resolved.is_dir():
+                refs.add(resolved / "README.md")
+
+    entry = (docs / "README.md").resolve()
+    orphans = [p.relative_to(root).as_posix() for p in md_files if p.resolve() not in refs and p.resolve() != entry]
+    for rel in orphans[:10]:
+        warnings.append(f"孤儿文档（无任何索引指向，接入时须判废并挂进索引或合并）: {rel}")
+    if len(orphans) > 10:
+        warnings.append(f"...另有 {len(orphans) - 10} 个孤儿文档未列出")
+
+
+ADOPTION = "docs/adoption/00-接入盘点.md"
+
+
+def check_adoption(root: Path, warnings: list[str]) -> None:
+    """接入盘点表：存在则校验结构。绿地项目不要求，缺失不提醒。"""
+    doc = root / ADOPTION
+    if not doc.is_file():
+        return
+    text = doc.read_text(encoding="utf-8")
+    headings = [ln for ln in text.splitlines() if ln.startswith("#")]
+
+    def has_heading(*keys: str) -> bool:
+        return any(any(k in h for k in keys) for h in headings)
+
+    if not has_heading("盘点"):
+        warnings.append(f"{ADOPTION} 缺少「既有文档盘点」章节")
+    if "去向" not in text:
+        warnings.append(f"{ADOPTION} 缺少「去向」列——每个旧文档必须落到四选项之一")
+    if not has_heading("业务流程") and "业务流程" not in text:
+        warnings.append(f"{ADOPTION} 缺少「业务流程三角对照」（业务 → 文档 → 代码入口）")
+    if "确认人" not in text:
+        warnings.append(f"{ADOPTION} 缺少判废决议的「确认人」留痕列")
+    # 只认表格单元格里的「待定」，避免正文里"禁用待定"这类措辞误报
+    if re.search(r"\|\s*待定\s*\|", text):
+        warnings.append(f"{ADOPTION} 仍含「待定」——判废必须落到四选项之一（保留/合并/改写/废弃）")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Verify an engineering doc system skeleton")
     ap.add_argument("target", nargs="?", default=".", help="target project root directory")
@@ -173,7 +235,9 @@ def main() -> int:
     check_workflow(root, problems, warnings)
     check_readme_map(root, warnings)
     check_visual_spec(root, warnings, args.mode)
+    check_adoption(root, warnings)
     check_links(root, warnings)
+    check_orphans(root, warnings)
 
     # 未替换占位符
     placeholder = 0

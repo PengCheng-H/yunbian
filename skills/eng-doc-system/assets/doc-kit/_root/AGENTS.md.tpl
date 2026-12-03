@@ -72,6 +72,7 @@
 | AI 上下文 | `docs/context.md` | ★ 当前状态、已完成/待办 |
 | 人工阻塞清单 | `docs/blockers.md` | ★ 唯一权威清单 |
 | 版本目录 | `docs/versions/README.md` | ★ 版本分工与时间线 |
+| 接入盘点 | `docs/adoption/00-接入盘点.md` | 存量项目：旧文档去向 + 业务↔代码映射（接完即冻结） |
 | 产品需求 | `docs/prd/` | 需求与验收标准 |
 | 技术设计 | `docs/design/` | 方案与规范 |
 | 架构决策 | `docs/architecture/` | 架构与 ADR |

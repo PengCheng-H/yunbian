@@ -22,7 +22,7 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前：`eng-doc-system` 1.4.0（工程文档体系 + 人机协同交付流水线 + 视觉方案规范）。
+当前：`eng-doc-system` 1.5.0（工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 存量项目接入）。
 
 ## 2. 目录结构
 
@@ -42,6 +42,8 @@ skills/<name>/
 2. **模板必须可生成**：`.tpl` 里的相对链接、目录结构、`{{占位符}}` 必须能被 `init_doc_system.py` 正确落地。改模板后必须实测。
    - 涉及 `--mode lite` 跳过的目录时，用 `{{#full}}…{{/full}}` / `{{#lite}}…{{/lite}}` 条件块给出两种表述（**须写在同一行内**，详见 `skills/eng-doc-system/references/doc-templates.md`「模板语法」）。
    - 验收：full 与 lite 两种模式各跑一遍 `init` + `verify`（`--mode` 必须配对），full 产物须与改动前逐字节一致。
+   - **索引必须真的链到子文件**：目录 `README.md` 里列文件时用 `[名称](./文件.md)`，不要只写行内代码 `` `文件.md` ``。行内代码在在线站点里不可点击，且会让该文件成为孤儿（`verify` 新增的孤儿检测会报）。
+   - **每条新产物都要被索引**：模板新增文件时，同步在对应 `README.md` 加一行链接，否则 `init` 出来的骨架自带孤儿文档。
 3. **版本三段**：skill 的 `VERSION` / `SKILL.md` frontmatter `version` / `CHANGELOG.md` 最新条目三者必须一致。
 4. **不跨 skill 依赖**：一个 skill 目录复制走就能独立工作。
 5. **中文交付**：文档默认简体中文；代码/命令/字段名用英文。

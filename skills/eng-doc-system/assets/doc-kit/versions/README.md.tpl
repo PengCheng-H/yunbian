@@ -1,6 +1,7 @@
 # 版本目录与版本号方案
 
 > 所有版本归档索引。已实现：[implemented/](./implemented/) ｜ 规划：[planned/](./planned/) ｜ 历史：[archive/](./archive/)
+> 模板文件：[implemented/vX.Y.Z-主题.md](./implemented/vX.Y.Z-主题.md) ｜ [planned/vX.Y.Z-主题.md](./planned/vX.Y.Z-主题.md)（复制改名后使用）
 > **版本号使用规则**：已实现并使用过的版本号永久不复用。
 
 ## 〇、版本信息分工（单一真源）

@@ -4,10 +4,14 @@
 
 用法：
   python3 init_doc_system.py <目标项目根目录> [--name 项目名] [--mode full|lite] [--force]
+  python3 init_doc_system.py <目标项目根目录> --audit          # 只读摸底，不写盘
 
 行为：
   - 复制 assets/doc-kit 下全部模板到目标项目，替换 {{PROJECT_NAME}} 等占位符。
   - 默认不覆盖已存在的同名文件（除非 --force）。
+  - --audit：存量项目接入的 A1 摸底。只读扫描既有 .md、代码模块、技术栈与 CI，
+    输出盘点表草稿到 stdout（可重定向存盘），不创建/修改任何文件。
+    处置决议（保留/合并/改写/废弃）必须人工判定，脚本不代劳。
   - 只新增文件，不改动业务代码；--mode lite 时跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录 /
     视觉方案，并把指向这些未生成产物的相对链接降级为纯文本（避免生成即死链）。
   - 模板可用 {{#full}}…{{/full}} / {{#lite}}…{{/lite}} 条件块按模式保留不同表述，
@@ -113,12 +117,258 @@ def insert_lite_note(text: str) -> str:
     return LITE_NOTE + text
 
 
+def dst_rel_for(tpl_rel: str) -> str:
+    """模板相对路径 → 生成后的相对路径（_root/ 放根目录，其余放 docs/，去掉 .tpl）。"""
+    if tpl_rel.startswith("_root/"):
+        dst_rel = tpl_rel[len("_root/"):]
+    else:
+        dst_rel = "docs/" + tpl_rel
+    if dst_rel.endswith(".tpl"):
+        dst_rel = dst_rel[:-4]
+    return dst_rel
+
+
+# ---------------------------------------------------------------- A1 摸底（只读）
+
+SCAN_SKIP_DIRS = {
+    ".git", ".hg", ".svn", ".workbuddy", ".idea", ".vscode",
+    "node_modules", "dist", "build", "out", "target", "vendor",
+    ".venv", "venv", "env", "__pycache__", ".next", ".nuxt", ".cache",
+}
+
+STACK_FILES = {
+    "package.json": "Node / 前端",
+    "pnpm-lock.yaml": "pnpm",
+    "yarn.lock": "Yarn",
+    "pyproject.toml": "Python",
+    "requirements.txt": "Python",
+    "Pipfile": "Python",
+    "go.mod": "Go",
+    "Cargo.toml": "Rust",
+    "pom.xml": "Java (Maven)",
+    "build.gradle": "Java/Kotlin (Gradle)",
+    "composer.json": "PHP",
+    "Gemfile": "Ruby",
+    "Dockerfile": "容器化",
+    "docker-compose.yml": "Compose",
+}
+
+CI_FILES = (".gitlab-ci.yml", "Jenkinsfile", ".circleci", "azure-pipelines.yml", ".travis.yml")
+
+LINK_RE_AUDIT = re.compile(r"\[[^\]]*\]\(([^)#\s]+)\)")
+
+
+def _scan_files(root: Path) -> list[Path]:
+    out: list[Path] = []
+    for p in root.rglob("*"):
+        if p.is_file() and not any(part in SCAN_SKIP_DIRS for part in p.relative_to(root).parts):
+            out.append(p)
+    return out
+
+
+def _referenced(root: Path, md_files: list[Path]) -> set[Path]:
+    """哪些文件被其他 .md 的相对链接引用过（用于识别孤儿文档）。
+
+    链接指向目录时（如 `./prd/`），该目录下的 README.md 视为被引用——
+    这是本体系的索引惯例，否则每个子目录 README 都会被误报成孤儿。
+    """
+    refs: set[Path] = set()
+    for md in md_files:
+        try:
+            text = md.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for raw in LINK_RE_AUDIT.findall(text):
+            if raw.startswith(("http://", "https://", "mailto:", "file:", "/")):
+                continue
+            try:
+                resolved = (md.parent / raw).resolve()
+            except OSError:
+                continue
+            refs.add(resolved)
+            if resolved.is_dir():
+                refs.add(resolved / "README.md")
+    return refs
+
+
+def _render(tpl: Path, mode: str, name: str, dst_rel: str) -> str:
+    """按模板渲染出一份预期产物，用于判断某文件是否「本体系生成且未被改动」。"""
+    text = tpl.read_text(encoding="utf-8")
+    text = apply_mode(text, mode, where=tpl.name)
+    text = text.replace("{{PROJECT_NAME}}", name).replace("{{TARGET}}", name)
+    if mode == "lite":
+        text = degrade_lite_links(text, dst_rel)
+        if dst_rel == "docs/README.md":
+            text = insert_lite_note(text)
+    return text
+
+
+def _infer_names(target: Path) -> list[str]:
+    """推断项目名候选：目录名 + 从既有 AGENTS.md / docs/README.md 标题反读。
+
+    生成时可能用了 --name，与目录名不同；只用目录名比对会把所有产物误判成"已改动"。
+    """
+    names = [target.name]
+    patterns = (
+        ("AGENTS.md", re.compile(r"^#\s+AGENTS\.md\s*[—\-]\s*(.+?)\s*AI\s*编程助手指南")),
+        ("docs/README.md", re.compile(r"^#\s+(.+?)\s*文档中心")),
+    )
+    for rel, pat in patterns:
+        p = target / rel
+        if not p.is_file():
+            continue
+        try:
+            for line in p.read_text(encoding="utf-8", errors="replace").splitlines()[:10]:
+                m = pat.match(line.strip())
+                if m and m.group(1) not in names:
+                    names.append(m.group(1))
+        except OSError:
+            continue
+    return names
+
+
+def _is_generated(path: Path, tpl: Path, dst_rel: str, names: list[str]) -> bool:
+    try:
+        actual = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    for name in names:
+        for mode in ("full", "lite"):
+            try:
+                if _render(tpl, mode, name, dst_rel) == actual:
+                    return True
+            except ValueError:
+                continue
+    return False
+
+
+def _first_heading(path: Path) -> str:
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("#"):
+                return line.lstrip("#").strip()[:40]
+    except OSError:
+        pass
+    return ""
+
+
+def run_audit(target: Path) -> int:
+    """A1 摸底：只读扫描，输出盘点表草稿。不写任何文件。"""
+    files = _scan_files(target)
+    md_files = [p for p in files if p.suffix.lower() in (".md", ".mdx")]
+    referenced = _referenced(target, md_files)
+    tpl_by_output = {dst_rel_for(s.relative_to(KIT).as_posix()): s for s in KIT.rglob("*") if s.is_file()}
+    names = _infer_names(target)
+
+    stacks = [f"{label}（{name}）" for name, label in STACK_FILES.items() if (target / name).exists()]
+    ci = [n for n in CI_FILES if (target / n).exists()]
+    if (target / ".github/workflows").is_dir():
+        ci.insert(0, ".github/workflows")
+
+    dirs: dict[str, list[Path]] = {}
+    for p in files:
+        parts = p.relative_to(target).parts
+        if len(parts) < 2:  # 根目录单文件（package.json 等）不算模块
+            continue
+        top = parts[0]
+        if top == "docs" or top.startswith(".") or p.suffix.lower() in (".md", ".mdx"):
+            continue
+        dirs.setdefault(top, []).append(p)
+
+    print(f"# {target.name} 接入盘点草稿（A1 摸底）\n")
+    print("> 由 `init_doc_system.py --audit` 只读生成，**未创建或修改任何文件**。")
+    print("> 处置决议（保留 / 合并 / 改写 / 废弃）须人工判定，脚本不代劳。\n")
+
+    print("## 扫描概况\n")
+    print("| 项 | 值 |")
+    print("|---|---|")
+    print(f"| 目标目录 | `{target}` |")
+    print(f"| 既有 Markdown | {len(md_files)} 个 |")
+    print(f"| 代码模块（顶层目录） | {len(dirs)} 个 |")
+    print(f"| 技术栈信号 | {'、'.join(stacks) if stacks else '未识别'} |")
+    print(f"| CI 配置 | {'、'.join(ci) if ci else '未发现'} |")
+    already = (target / "docs/WORKFLOW.md").exists() and (target / "docs/README.md").exists()
+    print(f"| 是否已接入过 | {'是（已有 docs/WORKFLOW.md）' if already else '否'} |")
+    print()
+
+    print("## 1. 既有文档盘点（草稿）\n")
+    print("| # | 既有文件 | 行数 | 首标题 | 被索引引用 | 建议去向 |")
+    print("|---|---|---|---|---|---|")
+    rows: list[tuple[str, str]] = []  # (rel, 分类)
+    for i, md in enumerate(sorted(md_files), 1):
+        rel = md.relative_to(target).as_posix()
+        n = len(md.read_text(encoding="utf-8", errors="replace").splitlines())
+        head = _first_heading(md) or "—"
+        ref = "是" if md.resolve() in referenced else "**否**"
+        tpl = tpl_by_output.get(rel)
+        if tpl is not None and _is_generated(md, tpl, rel, names):
+            hint, key = "本体系生成（未改动，无需处置）", "generated"
+        elif tpl is not None:
+            hint, key = "**已改动**：与模板同名但内容不同，需人判废", "modified"
+        elif "/" not in rel:
+            hint, key = "项目根文档（不属 docs/ 体系，按需保留）", "root"
+        elif md.resolve() not in referenced:
+            hint, key = "**孤儿**：无索引引用，需人判废", "orphan"
+        else:
+            hint, key = "待判定", "ok"
+        rows.append((rel, key))
+        print(f"| {i} | `{rel}` | {n} | {head} | {ref} | {hint} |")
+    if not md_files:
+        print("| - | （无既有 Markdown） | - | - | - | - |")
+    print()
+
+    print("## 2. 代码模块（反推来源）\n")
+    print("| 顶层目录 | 文件数 | 主要类型 | 反推落点 |")
+    print("|---|---|---|---|")
+    for d in sorted(dirs, key=lambda k: -len(dirs[k]))[:20]:
+        ps = dirs[d]
+        exts: dict[str, int] = {}
+        for p in ps:
+            exts[p.suffix.lower() or "(无)"] = exts.get(p.suffix.lower() or "(无)", 0) + 1
+        top_ext = ", ".join(f"{k}×{v}" for k, v in sorted(exts.items(), key=lambda kv: -kv[1])[:3])
+        print(f"| `{d}/` | {len(ps)} | {top_ext} | `architecture/01-系统架构.md` |")
+    if not dirs:
+        print("| （未发现代码目录） | - | - | - |")
+    print()
+
+    modified = [rel for rel, k in rows if k == "modified"]
+    orphan = [rel for rel, k in rows if k == "orphan"]
+    generated = [rel for rel, k in rows if k == "generated"]
+    print("## 3. 需要你决定的事\n")
+    if generated:
+        print(f"- {len(generated)} 个文件与本体系模板完全一致 → 已接入且未改动，**无需处置**（`--force` 重跑才会覆盖）。")
+    if modified:
+        print(f"- **{len(modified)} 个文件与模板同名但内容已被改动** → 这是真实的双真源风险，逐个判定保留/合并/改写/废弃：")
+        for rel in modified:
+            print(f"  - `{rel}`")
+    if orphan:
+        print(f"- **{len(orphan)} 个文件无任何索引引用** → 接入后仍是孤儿，要么挂进索引（保留），要么并入他处（合并）：")
+        for rel in orphan[:10]:
+            print(f"  - `{rel}`")
+        if len(orphan) > 10:
+            print(f"  - ...另有 {len(orphan) - 10} 个")
+    if not modified and not orphan:
+        print("- 无改动冲突、无孤儿文档，可直接 `init` 后填 A2 盘点表。")
+    print()
+    print("## 4. 下一步\n")
+    print("1. 把本表补全（含「去向」列）存为 `docs/adoption/00-接入盘点.md`，可先重定向：")
+    print("   ```")
+    print(f"   python3 init_doc_system.py {target} --audit > /tmp/adoption-draft.md")
+    print("   ```")
+    print("2. 跑 `init_doc_system.py` 生成骨架，把草稿并入盘点表。")
+    print("3. 按 `references/adoption.md` 的 A3 由人确认判废决议，再执行 A4 反推。")
+    print("4. `verify_doc_system.py` 校准，孤儿文档为 0 才算接入完成。")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Initialize an engineering doc system from templates")
     ap.add_argument("target", help="target project root directory")
     ap.add_argument("--name", default=None, help="project name (default: target dir name)")
     ap.add_argument("--mode", choices=["full", "lite"], default="full")
     ap.add_argument("--force", action="store_true", help="overwrite existing files")
+    ap.add_argument("--audit", action="store_true",
+                    help="只读摸底：扫描既有文档/代码并输出盘点表草稿，不写任何文件")
     args = ap.parse_args()
 
     target = Path(args.target).expanduser().resolve()
@@ -128,6 +378,8 @@ def main() -> int:
     if not KIT.is_dir():
         print(f"ERROR: template kit missing: {KIT}", file=sys.stderr)
         return 2
+    if args.audit:
+        return run_audit(target)
 
     name = args.name or target.name
     created, kept, skipped = [], [], []
@@ -142,12 +394,7 @@ def main() -> int:
 
         # _root/ 下的模板放项目根目录（AGENTS.md / DEPLOYMENT.md），
         # 其余全部放 docs/ 下，避免覆盖项目已有 README.md。
-        if rel.startswith("_root/"):
-            dst_rel = rel[len("_root/"):]
-        else:
-            dst_rel = "docs/" + rel
-        if dst_rel.endswith(".tpl"):
-            dst_rel = dst_rel[:-4]
+        dst_rel = dst_rel_for(rel)
 
         dst = target / dst_rel
         if dst.exists() and not args.force:
@@ -183,10 +430,16 @@ def main() -> int:
         for f in skipped:
             print(f"  - {f}")
     print("\n下一步：")
+    if kept:
+        print("  0. ⚠️ 检测到既有文件（存量项目）：不要到此为止。先跑")
+        print(f"     python3 init_doc_system.py {target} --audit")
+        print("     按 references/adoption.md 的 A1–A5 完成盘点与判废，")
+        print("     否则旧索引与新骨架并存，等于两份真源。")
     print("  1. 填充 <!-- TODO --> 标记处（技术栈、命令、配置键、业务模块）。")
-    print("  2. 按 AGENTS.md §7 登记设计与实际的偏离。")
-    print("  3. 运行 verify_doc_system.py 验收。")
-    print("  4. 需要在线阅读/知识库时，参考 skill 的 references/online-reading.md 与 knowledge-base.md。")
+    print("  2. 存量项目：填 docs/adoption/00-接入盘点.md，每个旧文档选定去向。")
+    print("  3. 按 AGENTS.md §7 登记设计与实际的偏离。")
+    print("  4. 运行 verify_doc_system.py 验收。")
+    print("  5. 需要在线阅读/知识库时，参考 skill 的 references/online-reading.md 与 knowledge-base.md。")
     return 0
 
 

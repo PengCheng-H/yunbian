@@ -42,6 +42,7 @@
 | [cicd/](./cicd/) | 流水线、发布与回滚 |
 {{#full}}| [help/](./help/) | 内嵌帮助手册源（用户怎么用） |{{/full}}
 | [versions/](./versions/) | 版本中心（已实现/规划/归档） |
+| [adoption/00-接入盘点.md](./adoption/00-接入盘点.md) | 存量接入盘点（每个既有文档的去向都记在这里） |
 | [blockers.md](./blockers.md) | 人工阻塞事项唯一权威清单 |
 | [note.md](./note.md) | 未实现/待决/暂缓备忘录 |
 | [changelog.md](./changelog.md) | 变更日志（最近 40 版） |

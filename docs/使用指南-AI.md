@@ -36,10 +36,12 @@ skill 是一份**按需加载的能力包**（方法论 + 模板 + 脚本），�
 
 ### 阶段 A：勘察（不改任何文件）
 
-1. 识别技术栈、目录结构、根文档、CI 配置、现有 `docs/`。
-2. 若用户指定参考项目，读它的 `AGENTS.md`、`docs/README.md`、`docs/versions/README.md`、`docs/blockers.md`、`docs/WORKFLOW.md`（若存在）。
-3. 判断是否有"用户可见功能"→ 决定是否生成 `docs/help/`。
-4. **输出一份简短勘察结论 + 计划**，再动手。
+1. **先判定绿地还是存量**：目录里有 `docs/*.md`、根 `README.md` 之外的 `*.md`、或历史设计文档 → 存量，必须走 A1–A5。
+2. 存量项目跑只读摸底：`scripts/init_doc_system.py <项目根> --audit`（不写盘），拿到既有文档清单、代码模块、技术栈信号与三类待决事项（已改动冲突 / 孤儿 / 已生成未改动）。
+3. 识别技术栈、目录结构、根文档、CI 配置、现有 `docs/`。
+4. 若用户指定参考项目，读它的 `AGENTS.md`、`docs/README.md`、`docs/versions/README.md`、`docs/blockers.md`、`docs/WORKFLOW.md`（若存在）。
+5. 判断是否有"用户可见功能"→ 决定是否生成 `docs/help/`。
+6. **输出一份简短勘察结论 + 计划**，再动手。
 
 ### 阶段 B：生成（只新增，不覆盖）
 
@@ -47,7 +49,12 @@ skill 是一份**按需加载的能力包**（方法论 + 模板 + 脚本），�
 2. 按勘察结果填充 `<!-- TODO -->`：技术栈、命令、配置键、业务模块。
 3. **必须定制 `docs/WORKFLOW.md` 的 3 处 TODO**（分支模型、tag 分支与号段、远端名），否则工序无法执行。
 4. 填 `docs/context.md`（现状快照）、`docs/note.md`（在途诉求）、`docs/blockers.md`（人工事项）。
-5. 跑 `scripts/verify_doc_system.py <项目根> [--mode full|lite]`，确认 `必备文件 16/16`（lite 为 `14/14`）、无断链。`--mode` 必须与初始化时一致。
+5. **存量项目：完成 A2–A5**（不可跳，见 `references/adoption.md`）
+   - A2 把摸底草稿并入 `docs/adoption/00-接入盘点.md`，每份旧文档登记去向。
+   - A3 判废**必须由人确认**后你才能执行；四选项（保留/合并/改写/废弃）必选其一，禁用"待定"；废弃项移入 `versions/archive/` 而非删除。
+   - A4 从代码反推模块边界、接口、数据模型、配置项与业务流程，写进 `design/01`、`architecture/01`、`prd/03`；只写代码能证明的，每条带 `path:line`，推断项进 `blockers.md`。
+   - A5 校准：`verify_doc_system.py` 通过且**孤儿文档 0**（`docs/` 下每个 `.md` 都被索引链到）。
+6. 跑 `scripts/verify_doc_system.py <项目根> [--mode full|lite]`，确认 `必备文件 16/16`（lite 为 `14/14`）、无断链、孤儿 0。`--mode` 必须与初始化时一致。
 
 ### 阶段 C：运行期（之后每个诉求）
 
@@ -111,6 +118,8 @@ skill 是一份**按需加载的能力包**（方法论 + 模板 + 脚本），�
 - [ ] `docs/WORKFLOW.md` 的 3 处 TODO 已按项目定制
 - [ ] `docs/context.md` 写的是"现在是什么样"，不是计划
 - [ ] `docs/README.md` 有目录↔工序映射表
+- [ ] **存量项目**：`docs/adoption/00-接入盘点.md` 每份旧文档都有去向（无"待定"），判废决议有确认人与日期
+- [ ] **孤儿文档 0**：`verify` 未报"孤儿文档"
 
 **每个诉求完成后**
 - [ ] 门禁结论已写回文档（确认人 + 日期）

@@ -5,7 +5,9 @@
 ## 文件
 
 - `config.ts`：章节元数据 `{ id, tag, title, file }`，id 用于 `/help?doc=` 定位。
-- `NN-*.md`：章节正文，场景化标题，步骤 + 截图（截图放应用 `public/help-assets/`）+ FAQ。
+- [intro.md](./intro.md)：开篇章节（这个产品是什么、从哪开始）。
+- [appendix.md](./appendix.md)：FAQ 与故障自查。
+- `NN-*.md`：其余章节正文，场景化标题，步骤 + 截图（截图放应用 `public/help-assets/`）+ FAQ。
 
 ## 接入（应用侧）
 
