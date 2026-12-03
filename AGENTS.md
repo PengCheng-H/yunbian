@@ -11,7 +11,7 @@
 | 新增 skill 目录 | ✅ 自由 | 按 `docs/新增-skill-规范.md` |
 | 修改 `SKILL.md` 的 `name` 字段 | ❌ 禁止 | 会导致已安装副本失效；改名视为新 skill |
 | 删除/重命名已有 skill 目录 | ❌ 禁止 | 需人工确认并同步 `CHANGELOG.md` 的 BREAKING 说明 |
-| 提交 / 打 tag / 推送 | ⚠️ 先说明再执行 | 人工确认后按 `repo-vX.Y.Z` 打 tag |
+| 提交 / 打 tag / 推送 | ⚠️ 先说明再执行 | 人工确认后用 `./scripts/release.sh repo-vX.Y.Z`（幂等，可重跑） |
 | 在模板里写死具体项目名/路径/凭证 | ❌ 禁止 | 用 `{{PROJECT_NAME}}` 或 `<!-- TODO -->` |
 
 **行为协议**：不确定是否破坏兼容性时先问；改完模板必须验证生成结果（初始化到临时目录 + 跑校验），不能只看模板文本。
@@ -55,6 +55,13 @@ skills/<name>/
 # skill 包自检（结构 + frontmatter + 模板内部链接）
 ./scripts/verify.sh
 
+# 打 tag + 推送（幂等；消息自动取自 CHANGELOG 对应条目）
+./scripts/release.sh repo-vX.Y.Z --dry-run   # 先看计划
+./scripts/release.sh repo-vX.Y.Z
+
+# release.sh 的回归测试（本地 bare 仓库，不碰网络）
+./scripts/test-release.sh
+
 # 端到端验证某个 skill 的初始化产物（在临时目录，不污染仓库）
 TMP=$(mktemp -d)
 python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示
@@ -73,7 +80,7 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 2. 改模板 → **同步更新引用它的 README 模板与 doc-templates 说明**（否则必然断链，历史上就踩过 prd 索引指向不存在文件）。
 3. 跑 `./scripts/verify.sh` + 端到端临时目录验证。
 4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter `version`。
-5. 提交并打 `repo-vX.Y.Z` tag（人工确认后）。
+5. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
 
 ## 6. 文档导航
 
@@ -94,3 +101,4 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 改完只看 diff 不实测 | 占位符未替换、路径错层 | 临时目录 init + verify |
 | 只改 `VERSION` 不改 CHANGELOG | 版本不可追溯 | 三处版本同步 |
 | 把业务内容抄进 references | 泄漏 + 失去通用性 | 抽象成机制，去掉业务名词 |
+| 手写 `git tag -a … && git push` | 命令被重复执行时撞 `already exists`，整条 `&&` 链中断、tag 未推送 | 用 `./scripts/release.sh repo-vX.Y.Z`（幂等，可重跑收敛） |

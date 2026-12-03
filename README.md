@@ -65,7 +65,9 @@ yunbian/                          # 仓库根（本项目）
 │   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
 ├── scripts/
 │   ├── install.sh                # 安装 skill 到用户级或项目级
-│   └── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
+│   ├── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
+│   ├── release.sh                # 幂等的打 tag + 推送（可重复执行，不报 already exists）
+│   └── test-release.sh           # release.sh 的回归测试（本地 bare 仓库，不碰网络）
 └── .github/workflows/
     └── verify.yml                # CI 门禁：自检 + 端到端生成（ubuntu / macOS 双跑）
 ```
@@ -82,6 +84,7 @@ yunbian/                          # 仓库根（本项目）
 |------|------|------|
 | 仓库脚本语法 | `bash -n scripts/*.sh` | 防低级语法错误 |
 | skill 包自检 | `./scripts/verify.sh` | 结构 / frontmatter / 版本三处一致 / 脚本语法 / 模板内部链接 |
+| 打 tag 脚本回归 | `./scripts/test-release.sh` | `release.sh` 的可重入契约（重复执行不报 already exists、不移动已有 tag） |
 | 端到端生成 | `init_doc_system.py` → `verify_doc_system.py`（临时目录，full 与 lite 双跑） | 防"模板看着对、生成就断链" |
 
 **红灯即打回**——CI 失败不进入后续工序。本地提交前先跑：
@@ -91,6 +94,29 @@ yunbian/                          # 仓库根（本项目）
 ```
 
 > 验收口径随模式走：`init` 用什么 `--mode`，`verify` 就用什么 `--mode`（lite 不要求被跳过的 `config/`、`help/`）。两者不一致时校验会误报缺文件。
+
+---
+
+## 发版（打 tag）
+
+用 `scripts/release.sh`，不要手写 `git tag -a ... && git push`：
+
+```bash
+./scripts/release.sh repo-v1.1.4 --dry-run   # 先看会做什么
+./scripts/release.sh repo-v1.1.4             # 建 tag + 推送（消息自动取自 CHANGELOG 条目）
+```
+
+它是**可重入**的——同一条命令跑两次、或上次中途失败后重跑，都会收敛到同一结果：
+
+| 情况 | 行为 |
+|---|---|
+| tag 不存在 | 建 annotated tag 并推送 |
+| 本地已有且指向同一提交 | 跳过创建，继续推送；远程已同步则直接 0 退出 |
+| 本地已有但指向别的提交 | 报错退出，**绝不移动**已存在的 tag |
+| 远程已有但指向别的提交 | 报错退出，**绝不强推** |
+| 远程已有同提交、仅消息字节不同 | 保留远程版本，提示后按已同步处理 |
+
+退出码：`0` 成功（含"无需操作"）／`1` 状态冲突／`2` 参数错误。回归测试：`./scripts/test-release.sh`。
 
 ---
 
