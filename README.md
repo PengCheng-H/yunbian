@@ -13,7 +13,7 @@
 
 | Skill | 版本 | 一句话 | 适用 |
 |-------|------|--------|------|
-| [eng-doc-system](./skills/eng-doc-system/) | 1.7.1 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 存量项目接入 + 版本自检 + 骨架版本台账** | 任何有代码、要长期维护的项目 |
+| [eng-doc-system](./skills/eng-doc-system/) | 1.11.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账** | 任何有代码、要长期维护的项目 |
 
 ---
 
@@ -52,7 +52,31 @@ bash ~/.workbuddy/skills/eng-doc-system/scripts/skill_selfcheck.sh
 python3 ~/.workbuddy/skills/eng-doc-system/scripts/init_doc_system.py /path/to/your-project --name 你的项目名
 ```
 
-会生成 42 个文件：`AGENTS.md`、`DEPLOYMENT.md`、`docs/` 全套（含 `WORKFLOW.md` 工序地图），全部带 `<!-- TODO -->` 提示。
+会生成 60 个文件：`AGENTS.md`、`DEPLOYMENT.md`、`docs/` 全套（含 `WORKFLOW.md` 工序地图），全部带 `<!-- TODO -->` 提示。
+
+两个可选开关，按项目形态和规模裁剪生成范围：
+
+| 开关 | 作用 |
+|------|------|
+| `--ui no` | 项目不涉界面（纯后端 / CLI / SDK / 定时任务）：不生成 `docs/design/05-视觉方案.md`、`docs/assets/` 整套资源目录、`docs/versions/assets/`，验收也不再提醒视觉规范。不填按"涉界面"处理 |
+| `--mode lite` | 小工具：跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录 |
+
+`--ui` 会写进台账 `docs/.doc-system.json`，事后改主意重跑一次即可补齐或裁剪。
+
+### 2.5 并行工作时先占版本号
+
+多会话 / 多 Agent 同时开发，最怕两个人各自认为自己是 `v1.2.0`——直到打 tag 才炸，而那时 `implemented/`、`changelog.md`、时间线三处都已经按错号写完了。
+
+```bash
+cd /path/to/your-project
+./scripts/version-claim.sh claim v1.2.0 --topic "支付回调补重试"   # 先占号，成功才能开工
+./scripts/version-claim.sh next                                      # 只看下一个可用号
+./scripts/version-claim.sh land v1.2.0                               # 打完 tag 后登记落地
+```
+
+仲裁点是**共享远端**：两个基于同一父提交的推送，后到者必被 `non-fast-forward` 拒掉——这就是 CAS，不需要任何锁服务。占号提交只改 `docs/versions/registry.md` 一个文件，**不碰你的工作区、不切分支**。
+
+> **`worktree` 不能替代占号**。worktree 共享同一个 `.git`，refs 与 stash 都不隔离：A worktree 建的 tag，B 立刻能看到，再建同名直接 `fatal: tag already exists`。它只隔离工作区与索引。正确顺序是「**远端占号 → 开 worktree 施工 → 在 worktree 里 land/commit/tag**」。
 
 ### 3. 按工序跑第一个诉求
 
@@ -134,18 +158,20 @@ tag 消息默认取自 `CHANGELOG.md` 对应 `[repo-vX.Y.Z]` 条目：标题只�
 
 ## eng-doc-system 是什么
 
-它解决四类问题：
+它解决五类问题：
 
 **① 文档往哪放、谁是真源**
-14 类文档（AGENTS 边界 / WORKFLOW 工序 / 接入盘点 / PRD / Design / 架构 ADR / 测试 / note / blockers / 版本中心 / 配置 / CI-CD / 帮助手册 / 版本中心）各有唯一落点，`docs/versions/README.md` 一张"信息 → 真源 → 读者"分工表杜绝双真源。Design 之下另有 `05-视觉方案.md`：色值/字号/间距/组件九态/图表规则收口一处，不让视觉约定散落在各专题里。
+15 类文档（AGENTS 边界 / WORKFLOW 工序 / 接入盘点 / PRD / Design / 架构 ADR / 测试 / 审查体系 / note / blockers / 版本中心 / 配置 / CI-CD / 帮助手册 / 版本中心）各有唯一落点，`docs/versions/README.md` 一张"信息 → 真源 → 读者"分工表杜绝双真源。Design 之下另有 `05-视觉方案.md`：色值/字号/间距/组件九态/图表规则收口一处，不让视觉约定散落在各专题里。
+
+**图形化项目另有一套资源目录**（第 16 类）：`docs/assets/` 下分 `design-src`（设计稿源）/ `reference`（参考图与竞品截图）/ `ui-demo`（原型与视觉走查）/ `export`（切图与多倍图，再按 `web/miniprogram/android/ios` 分层）/ `icons` / `fonts` / `mockups`，`docs/versions/assets/` 按版本归档上线截图。不只给名字，还带**载体硬约束**：微信小程序主包 ≤ 2MB 且不支持 SVG、前端要 @1x/2x/3x、Android 密度桶、iOS @3x。每个子目录都有 `README.md` 占位——空目录 git 不跟踪，靠占位文件才真正落地。
 
 **② 每个诉求按什么顺序跑、谁确认、何时放行**
-`docs/WORKFLOW.md` 定义 11 阶段 + 1 道提交工序：
+`docs/WORKFLOW.md` 定义 11 阶段 + 1 道提交工序 + 1 个审查分支：
 
 ```
 S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 → S5 计划(G5 就绪门) → S6 编码 → S6.5 提交·打tag·推送
-→ S7 测试(CI) → G7 发布门 → S8 部署(人工确认) → S9 归档 → S10 双闭环
+→ S7 测试(CI) → G7 发布门 → S8 部署(人工确认) → S9 归档 → S10 双闭环（命中累积量则升级 S10-R）
 ```
 
 四道**人**门禁（必须留痕）+ 一道**机器**门禁（CI 红灯直接打回）+ 热修旁路 + 经验回流。
@@ -156,7 +182,21 @@ S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 **④ 老项目怎么接进来**
 代码写了两三年、文档散落甚至没有的项目，跑一次 `init` 只会得到空骨架，且旧索引与新文件并存（两份真源）。所以另有接入工序 A1–A5：只读摸底（`init_doc_system.py --audit`，不写盘）→ 盘点台账 → **人确认判废**（保留 / 合并 / 改写 / 废弃，禁用"待定"）→ 从代码反推模块与业务流程（每条带 `path:line`）→ 校准（孤儿文档 0）。业务流程用「业务 → 文档 → 代码入口」三角对照落表，方法论见 `references/adoption.md`。
 
-细节读 [`skills/eng-doc-system/SKILL.md`](./skills/eng-doc-system/SKILL.md)，方法论读其 `references/pipeline.md` 与 `references/adoption.md`。
+**⑤ 累积了多少、该全面审一次了吗**
+这套体系的每一道门禁都是**单版本视角**——G1 看需求、G3 看设计、G5 看就绪、CI 看红灯、G7 看能不能发。没有一处回答"最近这一段累积下来腐化到哪了"。于是这几类问题在流程里**没有任何发现机制**：
+
+| 问题 | 为什么单版本门禁看不见 |
+|---|---|
+| 同类 bug 换个位置又出现 | 每次都当独立 bug 修掉，没有"这是第 4 次"的视角 |
+| 测试全绿但断言不住 | 覆盖率只证明代码被执行，不证明结果被检查 |
+| 依赖落后两个大版本 | 没人会在一个版本里顺手升 12 个 major |
+| 性能每版慢 3% | 每版都在"正常波动"内，20 版后是 1.8 倍 |
+
+共同特征：**每个版本单独看都合格，累积起来是腐化**。所以 S10 的第一步改成先判累积量——四类信号 **OR**（≥10 patch 版本 / ≥80 提交 / ≥5000 行代码增量 / ≥90 天），或任一**强制信号**（P0 事故 / 高危 CVE / 核心模块负责人变更 / 存量接入完成 / ≥180 天），命中则升级为 **S10-R 周期审查**。四类并联是因为单指标必被绕过（版本数被"一版塞很多改动"绕、提交量被 squash 绕、时间被"一直很忙"绕）。
+
+审查的可执行性靠两件事：**触角**（写成 `grep` 什么、跑什么命令，不写"检查是否有风险"）+ **不合格信号**（每条触角配判据，否则结论无法判定）。测试有效性另用**变异抽验**——5 个变异注入核心模块，≥3 个存活即该模块测试无效。审查基准靠台账**锚点**（每次记 `from-sha..to-sha`，只追加不篡改），没有锚点就谈不上"累积"。方法论见 `references/audit-cycle.md`。
+
+细节读 [`skills/eng-doc-system/SKILL.md`](./skills/eng-doc-system/SKILL.md)，方法论读其 `references/pipeline.md`、`references/adoption.md` 与 `references/audit-cycle.md`。
 
 ---
 

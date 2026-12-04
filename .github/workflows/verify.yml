@@ -90,6 +90,158 @@ jobs:
           python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode lite
           python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" --mode lite
 
+      # 周期审查（S10-R）是唯一能发现「累积型腐化」的一层：单版本门禁永远看不出
+      # 「同类 bug 换位置又出现 / 测试全绿但断言不住 / 依赖落后两个大版本 / 每版慢 3%」。
+      # 这里不只验文件存在，而是验那几处**缺了会静默失效**的结构：
+      # 没有锚点表 → 累积量算不出 → 判据永不触发，且不报任何错。
+      - name: 周期审查机制验证
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+
+          for f in \
+            docs/audit/README.md \
+            docs/audit/00-审查基线.md \
+            docs/audit/01-审查台账.md \
+            docs/audit/02-报告模板.md \
+            docs/config/06-依赖与供应链基线.md \
+            docs/design/06-性能基线.md \
+            docs/testing/03-测试有效性体检.md ; do
+            test -f "$TMP/$f" || { echo "✗ full 未生成 $f"; exit 1; }
+          done
+          echo "审查体系与三份累积型基线齐全"
+
+          AL="$TMP/docs/audit/01-审查台账.md"
+          AB="$TMP/docs/audit/00-审查基线.md"
+          for kw in 触发判据 提交范围 只追加 强制信号; do
+            grep -q -- "$kw" "$AL" || { echo "✗ 台账缺「$kw」（判据会静默失效）"; exit 1; }
+          done
+          for kw in 触角 不合格信号 变异 锚点; do
+            grep -q -- "$kw" "$AB" || { echo "✗ 基线缺「$kw」"; exit 1; }
+          done
+          echo "台账判据与基线触角完整"
+
+          # 工序地图里必须能看到 S10-R——只写在 skill 里，项目里没人知道要审。
+          grep -q 'S10-R' "$TMP/docs/WORKFLOW.md" \
+            || { echo "✗ WORKFLOW.md 缺 S10-R 分支"; exit 1; }
+          echo "WORKFLOW.md 含 S10-R 分支"
+
+          # 反向验证：把表头列名改坏后必须被抓到。否则上面的 grep 只是"字符串在不在"，
+          # 结构坏了照样通过——那等于没有检查。
+          sed -i.bak 's/| 审查日期 | 版本范围 | 提交范围（from..to） |/| A | B | C |/' "$AL"
+          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" 2>&1 || true)"
+          printf '%s' "$OUT" | grep -q '找不到「审查历史」表' \
+            || { echo "✗ 表头被改坏却未被检出（检查形同虚设）"; echo "$OUT"; exit 1; }
+          echo "锚点表结构校验有效（改坏表头能抓到）"
+
+          # lite 不生成 audit/，但要明确告知"单版本门禁看不出累积型腐化"，
+          # 而不是静默跳过。
+          TMP2="$(mktemp -d)"
+          trap 'rm -rf "$TMP" "$TMP2"' EXIT
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP2" --name 演示项目 --mode lite >/dev/null
+          test ! -e "$TMP2/docs/audit" || { echo "✗ lite 不应生成 audit/"; exit 1; }
+          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP2" --mode lite 2>&1 || true)"
+          printf '%s' "$OUT" | grep -q '累积型腐化' \
+            || { echo "✗ lite 未提示审查体系缺失"; echo "$OUT"; exit 1; }
+          echo "lite 正确跳过 audit/ 且给出提示"
+
+      - name: 视觉资源目录验证
+        run: |
+          set -euo pipefail
+          # 图形化项目的资源落点：full 必须铺齐，lite 只铺编码必需的。
+          # 空目录 git 不跟踪 → 每个子目录都必须有 README.md 占位，否则目录等于不存在。
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+
+          for f in \
+            docs/assets/README.md \
+            docs/assets/design-src/README.md \
+            docs/assets/reference/README.md \
+            docs/assets/ui-demo/README.md \
+            docs/assets/export/README.md \
+            docs/assets/export/web/README.md \
+            docs/assets/export/miniprogram/README.md \
+            docs/assets/export/android/README.md \
+            docs/assets/export/ios/README.md \
+            docs/assets/icons/README.md \
+            docs/assets/fonts/README.md \
+            docs/assets/mockups/README.md \
+            docs/versions/assets/README.md ; do
+            test -f "$TMP/$f" || { echo "✗ full 未生成 $f"; exit 1; }
+          done
+          echo "full 资源目录 13 个占位齐全"
+
+          # 载体硬约束必须写进模板正文，而不是只有目录名。
+          grep -q '主包' "$TMP/docs/assets/export/miniprogram/README.md" \
+            || { echo "✗ 小程序 README 未写包体积约束"; exit 1; }
+          grep -q '不支持 SVG' "$TMP/docs/assets/export/miniprogram/README.md" \
+            || { echo "✗ 小程序 README 未写 SVG 限制"; exit 1; }
+          grep -q '载体硬约束' "$TMP/docs/design/05-视觉方案.md" \
+            || { echo "✗ 视觉方案缺 §8 载体硬约束"; exit 1; }
+          echo "载体硬约束已落地"
+
+          # 资源目录下的链接必须全部可达（首版曾因 export 子目录无占位而 6 处断链）
+          python3 - "$TMP" <<'PY'
+          import os, re, sys
+          root = sys.argv[1]
+          bad = []
+          for dp, _, fs in os.walk(os.path.join(root, "docs/assets")):
+              for f in fs:
+                  if not f.endswith(".md"):
+                      continue
+                  p = os.path.join(dp, f)
+                  for m in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", open(p, encoding="utf-8").read()):
+                      t = m.group(1).strip()
+                      if t.startswith(("http", "#", "mailto:", "/")):
+                          continue
+                      tgt = os.path.normpath(os.path.join(dp, t.split("#")[0]))
+                      if not os.path.exists(tgt):
+                          bad.append(f"{os.path.relpath(p, root)} -> {t}")
+          assert not bad, "资源目录断链: " + "; ".join(bad)
+          print("资源目录链接全部可达")
+          PY
+
+          # lite 必须跳过重资产、保留编码必需品
+          TMP2="$(mktemp -d)"
+          trap 'rm -rf "$TMP" "$TMP2"' EXIT
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP2" --name 演示项目 --mode lite >/dev/null
+          for f in docs/assets/export/README.md docs/assets/icons/README.md docs/assets/fonts/README.md; do
+            test -f "$TMP2/$f" || { echo "✗ lite 少了编码必需的 $f"; exit 1; }
+          done
+          for f in docs/assets/design-src/README.md docs/assets/mockups/README.md docs/versions/assets/README.md; do
+            test ! -e "$TMP2/$f" || { echo "✗ lite 不应生成重资产 $f"; exit 1; }
+          done
+          echo "lite 资源目录取舍正确"
+
+          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP2" --mode lite 2>&1 || true)"
+          printf '%s' "$OUT" | grep -q '断链' && { echo "✗ lite 出现断链"; echo "$OUT"; exit 1; }
+          echo "lite 无断链"
+
+          # --ui no：项目明确不涉界面（纯后端 / CLI / SDK），整套视觉产物都不该生成，
+          # 且 verify 不得再提醒任何视觉规范或资源目录——否则纯后端项目永远挂着一串消不掉的提醒。
+          TMP3="$(mktemp -d)"
+          trap 'rm -rf "$TMP" "$TMP2" "$TMP3"' EXIT
+          mkdir -p "$TMP3"
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP3" --name 演示项目 --ui no >/dev/null
+          for f in docs/assets docs/versions/assets docs/design/05-视觉方案.md; do
+            test ! -e "$TMP3/$f" || { echo "✗ --ui no 仍生成 $f"; exit 1; }
+          done
+          # 裁剪不能误伤：design 下的非视觉文档必须还在
+          test -f "$TMP3/docs/design/01-系统架构设计.md" \
+            || { echo "✗ --ui no 误删了 design 下其他文档"; exit 1; }
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["ui"] is False, d' \
+            "$TMP3/docs/.doc-system.json"
+          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP3" 2>&1 || true)"
+          if printf '%s' "$OUT" | grep -qE 'assets|视觉方案'; then
+            echo "✗ --ui no 项目仍被提醒视觉规范"; echo "$OUT"; exit 1
+          fi
+          printf '%s' "$OUT" | grep -q '涉界面: 否' \
+            || { echo "✗ 报告头未标明按非界面验收"; echo "$OUT"; exit 1; }
+          echo "--ui no 裁剪正确且不再提醒视觉规范"
+
       - name: 版本台账验证
         run: |
           set -euo pipefail
@@ -162,3 +314,140 @@ jobs:
             test ! -e "$f" || { echo "✗ 防护失效，写出了 $f"; exit 1; }
           done
           echo "仓库未被写入骨架"
+
+      - name: 版本号抢占验证
+        run: |
+          set -euo pipefail
+          # 多会话/多 Agent 并行时防抢同一个 tag 的唯一机制。这里不只验"脚本存在"，
+          # 而是真的起两个克隆同时抢一个号，验仲裁在并发下确实生效。
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          KIT=skills/eng-doc-system/assets/doc-kit
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP/gen" --name 演示项目 >/dev/null
+          test -f "$TMP/gen/docs/versions/registry.md" \
+            || { echo "✗ 骨架未带出版本注册表"; exit 1; }
+          test -f "$TMP/gen/scripts/version-claim.sh" \
+            || { echo "✗ 骨架未带出抢占脚本"; exit 1; }
+          echo "骨架带出注册表与抢占脚本"
+
+          bash -n "$KIT/_root/scripts/version-claim.sh.tpl" \
+            || { echo "✗ 抢占脚本语法错误"; exit 1; }
+          # bash 3.2 把变量名后紧跟的全角括号吃进变量名，仓库里反复踩过
+          if grep -qE '\$[a-zA-Z_][a-zA-Z0-9_]*[（(]' "$KIT/_root/scripts/version-claim.sh.tpl"; then
+            echo "✗ 抢占脚本存在变量名边界坑"; exit 1
+          fi
+          echo "抢占脚本语法与边界检查通过"
+
+          # 裸仓库 HEAD 必须指向 main：默认是 master，clone 出来会是空工作区，
+          # 另一半连脚本都没有（实测踩到过，日志为空、rc 取不到）。
+          CC="$TMP/cc"; mkdir -p "$CC"
+          git init -q --bare "$CC/r.git"
+          git -C "$CC/r.git" symbolic-ref HEAD refs/heads/main
+          git clone -q "$CC/r.git" "$CC/a" 2>/dev/null
+          mkdir -p "$CC/a/docs/versions" "$CC/a/scripts"
+          cp "$KIT/versions/registry.md.tpl" "$CC/a/docs/versions/registry.md"
+          cp "$KIT/_root/scripts/version-claim.sh.tpl" "$CC/a/scripts/version-claim.sh"
+          chmod +x "$CC/a/scripts/version-claim.sh"
+          git -C "$CC/a" -c user.email=a@t -c user.name=agentA add -A
+          git -C "$CC/a" -c user.email=a@t -c user.name=agentA commit -qm init
+          git -C "$CC/a" branch -M main
+          git -C "$CC/a" push -q origin main
+          git clone -q "$CC/r.git" "$CC/b" 2>/dev/null
+          git -C "$CC/b" config user.email b@t
+          git -C "$CC/b" config user.name agentB
+
+          # 子 shell 必须显式 set +e：外层 set -e 会让失败的那一路直接终止，
+          # 连 "rc=$?" 都写不进去，断言只能拿到空值。日志用绝对路径。
+          ( set +e; cd "$CC/a" && ./scripts/version-claim.sh claim v1.0.0 --topic "A 的任务" >"$CC/a.log" 2>&1; echo "rc=$?" >>"$CC/a.log" ) &
+          ( set +e; cd "$CC/b" && ./scripts/version-claim.sh claim v1.0.0 --topic "B 的任务" >"$CC/b.log" 2>&1; echo "rc=$?" >>"$CC/b.log" ) &
+          wait
+          a_rc="$(sed -n 's/^rc=//p' "$CC/a.log" 2>/dev/null | tail -1)"
+          b_rc="$(sed -n 's/^rc=//p' "$CC/b.log" 2>/dev/null | tail -1)"
+          if { [ "$a_rc" = "0" ] && [ "$b_rc" = "1" ]; } || { [ "$a_rc" = "1" ] && [ "$b_rc" = "0" ]; }; then
+            echo "并发抢同一号：一成一败（CAS 生效）"
+          else
+            echo "✗ 并发结果不对（A rc=${a_rc:-?} / B rc=${b_rc:-?}）"; exit 1
+          fi
+
+          # 一成一败还不够：各读旧快照 + 强推也能凑出一成一败，那是静默覆盖而非仲裁。
+          if [ "$a_rc" = "0" ]; then win_topic="A 的任务"; lose_log="$CC/b.log"; else win_topic="B 的任务"; lose_log="$CC/a.log"; fi
+          grep -q '已被占用' "$lose_log" && ! grep -q '抢占成功' "$lose_log" \
+            || { echo "✗ 失败方未收到终态拒绝：可能是静默覆盖"; exit 1; }
+
+          REG="$(git -C "$CC/a" show "$(git -C "$CC/a" ls-remote origin refs/heads/main | awk '{print $1}'):docs/versions/registry.md")"
+          # grep -c 在匹配为 0 时返回 1，set -e 下会让整段静默中断，必须兜住
+          dup="$(printf '%s\n' "$REG" | grep -cE '^\| v1\.0\.0 \|' || true)"
+          [ "$dup" = "1" ] || { echo "✗ 注册表里该号出现 ${dup} 行（应为 1）"; exit 1; }
+
+          # 留下的必须就是成功方登记的。精确比对主题字段，不能用子串匹配。
+          reg_topic="$(printf '%s\n' "$REG" | awk -F'|' '$2 ~ /v1\.0\.0/ { gsub(/^[ \t]+|[ \t]+$/,"",$5); print $5; exit }')"
+          [ "$reg_topic" = "$win_topic" ] \
+            || { echo "✗ 注册表主题是「${reg_topic}」，成功方是「${win_topic}」——发生了覆盖"; exit 1; }
+          echo "注册表只记成功一方，未被覆盖"
+
+          git -C "$CC/b" pull -q --ff-only origin main 2>/dev/null || true
+          set +e
+          ( cd "$CC/b" && ./scripts/version-claim.sh claim v1.0.0 --if-free --topic "B 顺延" >"$CC/if.log" 2>&1 )
+          if_rc=$?
+          set -e
+          [ "$if_rc" -eq 0 ] || { echo "✗ --if-free 退出码 $if_rc"; exit 1; }
+          grep -qE '改用 v1\.0\.[1-9]' "$CC/if.log" \
+            || { echo "✗ --if-free 未自动顺延"; cat "$CC/if.log"; exit 1; }
+          echo "--if-free 遇占用自动顺延"
+
+          # land 记的是「当前 HEAD」，因此必须排在 commit 之后、tag 之前。
+          # 顺序反了会把改动之前的提交记进注册表，事后反查会指错。
+          LC="$TMP/land"; mkdir -p "$LC"
+          git clone -q "$CC/r.git" "$LC/p" 2>/dev/null
+          git -C "$LC/p" config user.email l@t; git -C "$LC/p" config user.name agentL
+          cp "$KIT/_root/scripts/version-claim.sh.tpl" "$LC/p/scripts/version-claim.sh"
+          chmod +x "$LC/p/scripts/version-claim.sh"
+          git -C "$LC/p" add -A
+          git -C "$LC/p" commit -qm "sync script" >/dev/null 2>&1 || true
+          ( set +e; cd "$LC/p" && ./scripts/version-claim.sh claim v2.0.0 --topic "land 顺序" >"$LC/claim.log" 2>&1 )
+          ( cd "$LC/p" && printf 'x\n' > feature.txt && git add feature.txt && git commit -qm "feat: 改动" ) >/dev/null 2>&1 || true
+          ( set +e; cd "$LC/p" && ./scripts/version-claim.sh land v2.0.0 >"$LC/land.log" 2>&1 )
+          ( cd "$LC/p" && git tag -a v2.0.0 -m "release v2.0.0" ) >/dev/null 2>&1
+          reg_sha="$(cd "$LC/p" && git show "origin/main:docs/versions/registry.md" 2>/dev/null \
+            | awk -F'|' '$2 ~ /v2\.0\.0/ { gsub(/[ \t]/,"",$8); print $8; exit }')"
+          tag_sha="$(git -C "$LC/p" rev-parse --short "v2.0.0^{commit}" 2>/dev/null || true)"
+          [ -n "$reg_sha" ] && [ "$reg_sha" = "$tag_sha" ] \
+            || { echo "✗ land 记的提交(${reg_sha})与 tag(${tag_sha})不一致——顺序错了"; exit 1; }
+          echo "land 在 commit 之后登记，注册表与 tag 一致"
+
+          # --at 指向别的提交时必须报"不一致"。--at 用 HEAD~1（真实存在的提交），
+          # 不能用仓库里没有的 tag——那样 rev-parse 报错，警告永远不触发，断言空转。
+          ( cd "$LC/p" && printf 'y\n' > feat2.txt && git add feat2.txt && git commit -qm "feat: 第二个改动" ) >/dev/null 2>&1 || true
+          ( cd "$LC/p" && git tag -a v2.1.0 -m "release v2.1.0" ) >/dev/null 2>&1 || true
+          ( set +e; cd "$LC/p" && ./scripts/version-claim.sh claim v2.1.0 --topic "at 校验" >/dev/null 2>&1 )
+          ( set +e; cd "$LC/p" && ./scripts/version-claim.sh land v2.1.0 --at HEAD~1 >"$LC/at.log" 2>&1 )
+          grep -q '不一致' "$LC/at.log" \
+            || { echo "✗ land 未识别登记提交与 tag 不一致（--at 可能被入口丢掉）"; cat "$LC/at.log"; exit 1; }
+          echo "land --at 与不一致警告生效"
+
+          # 规则必须落到"对方仓库的 AGENTS.md"——那才是 agent 的第一入口。
+          # 只写在 docs/versions/registry.md 里不够：agent 未必读那份，但一定读 AGENTS.md。
+          AG="$TMP/gen/AGENTS.md"
+          NAV="$(awk '/^## 6\\. 文档导航/,/^## 7\\./' "$AG")"
+          # 导航检查要限定在 §6 表格内：全文 grep 会因 §8.2 正文也提到 registry.md 而恒真
+          printf '%s' "$NAV" | grep -q 'docs/versions/registry.md' \
+            || { echo "✗ AGENTS.md 文档导航未列版本号注册表"; exit 1; }
+          for kw in 唯一仲裁点 先占号再动工 占号必须推到远端 "git add -A" 不隔离 端口 测试数据库 concurrency --at; do
+            grep -q -- "$kw" "$AG" || { echo "✗ AGENTS.md 缺规则关键词：$kw"; exit 1; }
+          done
+          echo "AGENTS.md 含完整抢占规则与并行实践"
+
+          # 「开工必读」只能有两份。四处各说各的（两件/三件/四件/五件，最大差 8716 token）
+          # 比任何单处超标都糟：agent 不知道听谁的。
+          for stale in 必读三件套 必读四件 必读五件; do
+            grep -q -- "$stale" "$TMP/gen/docs/README.md" \
+              && { echo "✗ docs/README.md 仍写着「$stale」，开工必读只有 AGENTS.md + context.md"; exit 1; }
+          done
+          echo "开工必读口径统一（两份）"
+
+          # Claude Code 读 CLAUDE.md 不读 AGENTS.md。缺这个指针，整套边界规则在
+          # Claude Code 里根本不会被加载——规则写了却没生效，属隐形故障。
+          test -f "$TMP/gen/CLAUDE.md" || { echo "✗ 未生成 CLAUDE.md 入口指针"; exit 1; }
+          grep -q 'AGENTS.md' "$TMP/gen/CLAUDE.md" || { echo "✗ CLAUDE.md 未指向 AGENTS.md"; exit 1; }
+          echo "CLAUDE.md 指针存在且指向 AGENTS.md"

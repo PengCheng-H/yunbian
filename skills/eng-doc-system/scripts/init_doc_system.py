@@ -36,6 +36,27 @@ KIT = SKILL_ROOT / "assets" / "doc-kit"
 # 只能看出 skill 副本旧了，看不出项目骨架过不过时。
 MANIFEST_REL = "docs/.doc-system.json"
 
+# Claude Code 的入口文件名与 AGENTS.md 不同。这个指针文件让两者读到同一份规则，
+# 同时**不复制内容**——复制就会产生第二份真源，改一处忘另一处。
+# 刻意保持极短：它本身也在每次请求的常驻上下文里。
+CLAUDE_POINTER = """\
+# CLAUDE.md
+
+**本文件不是规则本身，是入口指针。** 项目规则全部在 [`AGENTS.md`](./AGENTS.md)。
+
+开工前请读：
+
+1. `AGENTS.md` —— 项目规范、agent 边界、AI 工作流（**唯一真源**）
+2. `docs/context.md` —— 当前实现状态快照
+
+其余文档（`docs/WORKFLOW.md`、`docs/versions/`、`docs/design/` 等）**按阶段查**，不要开工时全读。
+各文档「何时读」见 `AGENTS.md` §6 文档导航。
+
+> 为什么这里是空的：把 `AGENTS.md` 的内容复制进本文件会产生两份规则，必然漂移。
+> 想让本文件与 `AGENTS.md` 合体，可改用软链（`ln -sf AGENTS.md CLAUDE.md`），
+> 代价是 Windows / zip 分发包 / 部分 IDE 不跟随软链——所以默认用指针。
+"""
+
 
 def skill_version() -> str:
     try:
@@ -50,6 +71,12 @@ LITE_SKIP = {
     "config",
     "cicd/04-发布记录.md.tpl",
     "design/05-视觉方案.md.tpl",
+    # 视觉资源目录：lite 模式不铺 design-src / mockups（重资产），
+    # 但保留 export / icons / fonts / reference / ui-demo 的 README——
+    # 图标与切图是编码必需品，缺了目录只能随手塞。
+    "assets/design-src",
+    "assets/mockups",
+    "versions/assets",
 }
 
 # lite 模式下不会生成的产物（相对项目根）。指向这些位置的链接会被降级为纯文本，
@@ -61,10 +88,33 @@ LITE_SKIP_OUTPUTS = (
     "docs/architecture/adr/",
     "docs/cicd/04-发布记录.md",
     "docs/design/05-视觉方案.md",
+    "docs/assets/design-src/",
+    "docs/assets/mockups/",
+    "docs/versions/assets/",
 )
 
 LINK_RE = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
 EXTERNAL_PREFIXES = ("http://", "https://", "#", "mailto:", "/", "file:")
+
+# 非界面项目（--ui no：纯后端 / CLI / SDK / 定时任务）不会生成的产物。
+# 视觉方案与整套视觉资源目录都对它无意义——生成了只会是一堆填不动的空表与空目录。
+UI_SKIP = {
+    "assets",                    # docs/assets/ 整套（含 export 各载体层）
+    "versions/assets",           # 版本归档截图——纯后端没有"界面长什么样"可归档
+    "design/05-视觉方案.md.tpl",
+}
+
+UI_SKIP_OUTPUTS = (
+    "docs/assets/",
+    "docs/versions/assets/",
+    "docs/design/05-视觉方案.md",
+)
+
+UI_NOTE = (
+    "> **非界面项目**（`--ui no`）：本体系未生成 `design/05-视觉方案.md` 与 `assets/` 视觉资源目录，"
+    "文中相关条目已改写为不涉界的表述。若后续增加界面（Web / 小程序 / 原生 App），"
+    "用 `--ui yes` 重跑即可补齐。\n"
+)
 
 LITE_NOTE = (
     "> **lite 模式**：本体系未生成 `config/`、`help/`、`audit/`、`architecture/adr/`、"
@@ -72,32 +122,76 @@ LITE_NOTE = (
     "需要时改用完整模式重跑，或从 `eng-doc-system` 模板单独补齐。\n"
 )
 
-# 模板条件块：{{#full}}...{{/full}} / {{#lite}}...{{/lite}}
+# 模板条件块：{{#full}}…{{/full}} / {{#lite}}…{{/lite}} / {{#ui}}…{{/ui}} / {{#noui}}…{{/noui}}
 # 整行只含一个条件块时，不匹配则整行删除（用于表格行）；行内使用时只替换片段。
-MODE_BLOCK = re.compile(r"\{\{#(full|lite)\}\}(.*?)\{\{/\1\}\}")
+# ui / noui 是第二维裁剪（项目是否涉界面），可与 full/lite 同时出现、可嵌套。
+BLOCK_RE = re.compile(r"\{\{#(full|lite|ui|noui)\}\}|\{\{/(full|lite|ui|noui)\}\}")
 
 
-def apply_mode(text: str, mode: str, where: str = "") -> str:
-    """按模式裁掉条件块：保留与 mode 匹配的分支，丢弃另一支。
+def apply_mode(text: str, mode: str, where: str = "", ui: bool = True) -> str:
+    """按模式裁掉条件块，保留匹配的分支。
 
-    - 整行条件块（如表格行）在丢弃时连换行一起去掉，避免表格被空行截断。
-    - 行内条件块只替换片段本身。
-    - 处理后仍有残留标记视为模板写错（未闭合 / 跨行），直接报错而非静默漏渲染。
+    两个维度相互独立：
+      - full / lite：生成范围（是否含 config/help/audit 等重目录）
+      - ui / noui：项目是否涉界面（是否含视觉方案与 assets 资源目录）
+
+    支持嵌套（如 {{#ui}}{{#full}}…{{/full}}{{/ui}}）：用栈扫描标记，
+    逐层判断是否保留。被裁掉的分支整段丢弃，即使内部还有未匹配的标记也一并丢掉，
+    不会误伤外层。这是必须的——嵌套时用单遍正则替换会先消解内层、
+    外层因残留标记而报"未闭合"。
+
+    - 整行只含一个块（如表格行）且该块被丢弃时，连换行一起去掉，避免表格被空行截断。
+    - 处理后仍有残留（未闭合 / 跨行）视为模板写错，直接报错而非静默漏渲染。
     """
+    keep = {"full": mode == "full", "lite": mode == "lite", "ui": ui, "noui": not ui}
+
     out: list[str] = []
     for line in text.splitlines(keepends=True):
         body = line.strip()
-        whole = MODE_BLOCK.fullmatch(body)
-        if whole:
-            if whole.group(1) != mode:
-                continue
-            line = line.replace(body, whole.group(2), 1)
-        line = MODE_BLOCK.sub(lambda m: m.group(2) if m.group(1) == mode else "", line)
-        out.append(line)
-
+        # 整行单块：整行取舍（含换行），供表格行使用
+        m = re.fullmatch(r"\{\{#(full|lite|ui|noui)\}\}(.*?)\{\{/\1\}\}", body)
+        if m and "{{#" not in m.group(2):
+            out.append(line.replace(body, m.group(2), 1) if keep[m.group(1)] else "")
+            continue
+        out.append(_resolve_line(line, keep))
     result = "".join(out)
     if "{{#" in result or "{{/" in result:
-        raise ValueError(f"模板条件块未闭合（条件块须写在同一行内）: {where}")
+        raise ValueError(f"模板条件块未闭合或跨行（条件块须在同一行内闭合）: {where}")
+    return result
+
+
+def _resolve_line(line: str, keep: dict[str, bool]) -> str:
+    """单行内的条件块解析：栈式扫描，支持嵌套。"""
+    pieces: list[tuple[bool, str]] = []   # (是否保留, 文本片段)
+    pos = 0
+    stack: list[bool] = []                # 当前活跃的嵌套层是否保留
+    for m in BLOCK_RE.finditer(line):
+        if m.start() > pos:
+            active = all(stack) if stack else True
+            pieces.append((active, line[pos:m.start()]))
+        if m.group(1):                    # 开标签
+            stack.append(keep[m.group(1)])
+        else:                             # 闭标签
+            if not stack:
+                raise ValueError(f"条件块闭合标记多余: {line.strip()[:60]}")
+            stack.pop()
+        pos = m.end()
+    if stack:
+        raise ValueError(f"条件块未闭合（须在同一行内闭合）: {line.strip()[:60]}")
+    if pos < len(line):
+        pieces.append((True, line[pos:]))
+    kept = [t for ok, t in pieces if ok]
+    result = "".join(kept)
+    # 只处理「原本有内容、裁剪后变空」的行：连换行一起去掉。
+    # 否则会留下一串空行——表格中间冒出空行会把表切断（Markdown 从此不再认
+    # 后面的行是表格），比丢一行更难看。
+    # 嵌套块走不到上面的整行快速路径，所以这个补丁是必需的：
+    #   {{#ui}}{{#full}}| 05 | 视觉方案 |…|{{/full}}{{/ui}}
+    # lite 下被裁掉，残留的 "\n" 就成了空行。
+    # 注意必须区分模板里本来就有的空行（kept 为空但 line 也只有空白）——
+    # 那些是正文分段，删了会把整篇挤成一坨。
+    if not result.strip() and line.strip():
+        return ""
     return result
 
 
@@ -109,8 +203,12 @@ def _under(path: str, prefixes: tuple[str, ...]) -> bool:
     return False
 
 
-def degrade_lite_links(text: str, dst_rel: str) -> str:
-    """把指向 lite 未生成产物的相对链接改为纯文本（保留标签文字）。"""
+def degrade_links(text: str, dst_rel: str, absent: tuple[str, ...]) -> str:
+    """把指向「本模式不会生成的产物」的相对链接改为纯文本（保留标签文字）。
+
+    不降级就会一落地就是死链——verify_doc_system.py 会全部报出来，
+    而用户看到的是一堆本不该存在的断链警告。
+    """
     base = posixpath.dirname(dst_rel)
 
     def repl(m: re.Match[str]) -> str:
@@ -118,18 +216,33 @@ def degrade_lite_links(text: str, dst_rel: str) -> str:
         if not target or target.startswith(EXTERNAL_PREFIXES) or " " in target:
             return m.group(0)
         resolved = posixpath.normpath(posixpath.join(base, target.split("#")[0]))
-        return label if _under(resolved, LITE_SKIP_OUTPUTS) else m.group(0)
+        return label if _under(resolved, absent) else m.group(0)
 
     return LINK_RE.sub(repl, text)
 
 
-def insert_lite_note(text: str) -> str:
-    """在首个一级标题之后插入 lite 说明，便于读者一眼看出哪些目录被跳过。"""
+def absent_outputs(mode: str, ui: bool) -> tuple[str, ...]:
+    """本模式下不会生成的产物路径集合（用于链接降级与断链豁免）。
+
+    lite 与「非界面项目」是两类独立的裁剪，两者叠加时取并集。
+    """
+    out = list(LITE_SKIP_OUTPUTS) if mode == "lite" else []
+    if not ui:
+        out += list(UI_SKIP_OUTPUTS)
+    return tuple(out)
+
+
+def insert_note(text: str, note: str) -> str:
+    """在首个一级标题之后插入说明块，便于读者一眼看出哪些目录被跳过。
+
+    lite 与非界面两类说明可能同时存在，故按「一级标题后」逐次插入：
+    后插入的排在前面，读起来是先总述后细节。
+    """
     lines = text.splitlines(keepends=True)
     for i, line in enumerate(lines):
         if line.startswith("# "):
-            return "".join(lines[: i + 1]) + "\n" + LITE_NOTE + "".join(lines[i + 1 :])
-    return LITE_NOTE + text
+            return "".join(lines[: i + 1]) + "\n" + note + "".join(lines[i + 1 :])
+    return note + text
 
 
 def dst_rel_for(tpl_rel: str) -> str:
@@ -206,15 +319,19 @@ def _referenced(root: Path, md_files: list[Path]) -> set[Path]:
     return refs
 
 
-def _render(tpl: Path, mode: str, name: str, dst_rel: str) -> str:
+def _render(tpl: Path, mode: str, name: str, dst_rel: str, ui: bool = True) -> str:
     """按模板渲染出一份预期产物，用于判断某文件是否「本体系生成且未被改动」。"""
     text = tpl.read_text(encoding="utf-8")
-    text = apply_mode(text, mode, where=tpl.name)
+    text = apply_mode(text, mode, where=tpl.name, ui=ui)
     text = text.replace("{{PROJECT_NAME}}", name).replace("{{TARGET}}", name)
-    if mode == "lite":
-        text = degrade_lite_links(text, dst_rel)
-        if dst_rel == "docs/README.md":
-            text = insert_lite_note(text)
+    absent = absent_outputs(mode, ui)
+    if absent:
+        text = degrade_links(text, dst_rel, absent)
+    if dst_rel == "docs/README.md":
+        if mode == "lite":
+            text = insert_note(text, LITE_NOTE)
+        if not ui:
+            text = insert_note(text, UI_NOTE)
     return text
 
 
@@ -249,11 +366,12 @@ def _is_generated(path: Path, tpl: Path, dst_rel: str, names: list[str]) -> bool
         return False
     for name in names:
         for mode in ("full", "lite"):
-            try:
-                if _render(tpl, mode, name, dst_rel) == actual:
-                    return True
-            except ValueError:
-                continue
+            for ui in (True, False):
+                try:
+                    if _render(tpl, mode, name, dst_rel, ui=ui) == actual:
+                        return True
+                except ValueError:
+                    continue
     return False
 
 
@@ -377,14 +495,16 @@ def run_audit(target: Path) -> int:
 
 
 def write_manifest(target: Path, name: str, mode: str, created: list[str], kept: list[str],
-                   force: bool = False) -> None:
-    """写 docs/.doc-system.json，记录生成时的 skill 版本。
+                   force: bool = False, ui: bool = True) -> None:
+    """写 docs/.doc-system.json，记录生成时的 skill 版本与项目形态。
 
     语义：
       - version 是"这套骨架当前所处版本"。
       - --force 全量重生成 → version 更新为当前 skill 版本。
       - 不加 --force 且已有台账 → 保留原 version（骨架仍是旧版混着新补的文件），
         但在 history 里追加一条，注明本次只补了哪些、保留了多少，不做虚假升级。
+      - ui 记录"这个项目涉不涉及界面"。verify 据此决定要不要提醒补视觉方案与资源目录，
+        而不是对所有项目一律警告（纯后端项目被提醒视觉规范是噪音）。
     """
     path = target / MANIFEST_REL
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -400,6 +520,7 @@ def write_manifest(target: Path, name: str, mode: str, created: list[str], kept:
     entry = {
         "version": cur,
         "mode": mode,
+        "ui": ui,
         "generated_at": now,
         "created": len(created),
         "kept": len(kept),
@@ -409,7 +530,7 @@ def write_manifest(target: Path, name: str, mode: str, created: list[str], kept:
 
     if old is None:
         manifest = {"skill": "eng-doc-system", "project": name, "version": cur,
-                    "mode": mode, "generated_at": now, "history": [entry]}
+                    "mode": mode, "ui": ui, "generated_at": now, "history": [entry]}
     else:
         manifest = dict(old)
         manifest["skill"] = "eng-doc-system"
@@ -417,6 +538,7 @@ def write_manifest(target: Path, name: str, mode: str, created: list[str], kept:
         if force:
             manifest["version"] = cur
             manifest["mode"] = mode
+            manifest["ui"] = ui
             manifest["generated_at"] = now
         hist = manifest.get("history")
         manifest["history"] = (hist if isinstance(hist, list) else []) + [entry]
@@ -430,10 +552,20 @@ def main() -> int:
     ap.add_argument("target", help="target project root directory")
     ap.add_argument("--name", default=None, help="project name (default: target dir name)")
     ap.add_argument("--mode", choices=["full", "lite"], default="full")
+    ap.add_argument("--ui", choices=["yes", "no"], default=None,
+                    help="项目是否涉及界面（浏览器端前端 / 小程序 / 原生 App）。"
+                         "no 时不生成 05-视觉方案.md 与 assets/ 资源目录；"
+                         "不指定则视为 yes（涉界面是更常见的情形，且缺了比多了更难补救）")
     ap.add_argument("--force", action="store_true", help="overwrite existing files")
+    ap.add_argument("--no-claude", action="store_true",
+                    help="不生成 CLAUDE.md 指针文件（默认生成：Claude Code 只读 CLAUDE.md，不读 AGENTS.md）")
     ap.add_argument("--audit", action="store_true",
                     help="只读摸底：扫描既有文档/代码并输出盘点表草稿，不写任何文件")
     args = ap.parse_args()
+    # 未指定 --ui 时按「涉界面」处理：绝大多数要建文档体系的项目都有界面，
+    # 而少生成一套资源目录后再补，比多生成几个 README 麻烦得多。
+    # 但一旦显式给 --ui no，就按非界面裁剪并写进台账，后续不再对它念叨视觉规范。
+    args.ui = (args.ui or "yes") == "yes"
 
     # 空路径防护：Path("") / Path(".") 都能 resolve 成当前目录，是合法目录，
     # 于是"目标存在"检查会放行，把骨架写进调用者的工作目录（实测真的发生过，
@@ -489,7 +621,11 @@ def main() -> int:
         if not src.is_file():
             continue
         rel = src.relative_to(KIT).as_posix()
+        # 两套独立的裁剪：lite（轻量）与非界面（--ui no）。
         if args.mode == "lite" and any(rel.startswith(s) or rel == s for s in LITE_SKIP):
+            skipped.append(rel)
+            continue
+        if not args.ui and any(rel.startswith(s) or rel == s for s in UI_SKIP):
             skipped.append(rel)
             continue
 
@@ -505,22 +641,40 @@ def main() -> int:
         dst.parent.mkdir(parents=True, exist_ok=True)
         text = src.read_text(encoding="utf-8")
         try:
-            text = apply_mode(text, args.mode, where=rel)
+            text = apply_mode(text, args.mode, where=rel, ui=args.ui)
         except ValueError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
         text = text.replace("{{PROJECT_NAME}}", name).replace("{{TARGET}}", name)
-        if args.mode == "lite":
-            text = degrade_lite_links(text, dst_rel)
-            if dst_rel == "docs/README.md":
-                text = insert_lite_note(text)
+        absent = absent_outputs(args.mode, args.ui)
+        if absent:
+            text = degrade_links(text, dst_rel, absent)
+        if dst_rel == "docs/README.md":
+            if args.mode == "lite":
+                text = insert_note(text, LITE_NOTE)
+            if not args.ui:
+                text = insert_note(text, UI_NOTE)
         dst.write_text(text, encoding="utf-8")
         created.append(dst_rel)
 
-    write_manifest(target, name, args.mode, created, kept, force=args.force)
+    # Claude Code 读 CLAUDE.md，不读 AGENTS.md。不生成这个指针，精心写的边界规则
+    # 在 Claude Code 里根本不会被加载——这是"规则写了但没生效"的隐形故障。
+    # 用纯文本指针而不是符号链接：软链在 Windows、zip 分发包、部分 Web IDE 与
+    # 代码审查视图里会丢或不被跟随，而指针文件处处可读、diff 里也看得见。
+    if not args.no_claude:
+        claude = target / "CLAUDE.md"
+        if claude.exists() and not args.force:
+            kept.append("CLAUDE.md")
+        else:
+            claude.parent.mkdir(parents=True, exist_ok=True)
+            claude.write_text(CLAUDE_POINTER, encoding="utf-8")
+            created.append("CLAUDE.md")
+
+    write_manifest(target, name, args.mode, created, kept, force=args.force, ui=args.ui)
 
     print(f"工程文档体系已生成到: {target}")
-    print(f"项目名: {name}   模式: {args.mode}   skill 版本: {skill_version() or '?'}")
+    print(f"项目名: {name}   模式: {args.mode}   涉界面: {'是' if args.ui else '否'}   "
+          f"skill 版本: {skill_version() or '?'}")
     print(f"版本台账: {MANIFEST_REL}")
     print(f"\n新建 {len(created)} 个文件:")
     for f in created:

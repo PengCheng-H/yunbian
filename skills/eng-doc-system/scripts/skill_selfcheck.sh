@@ -269,8 +269,16 @@ else:
             + (" 本地仓库未见更新。" if local_ver else "")
         )
 
-if vtuple(upstream) <= vtuple(installed):
+if vtuple(upstream) == vtuple(installed):
     say(f"自检通过：{name} {installed} 已是最新（上游 {upstream}，来源：{source}）")
+    sys.exit(0)
+if vtuple(upstream) < vtuple(installed):
+    # 副本比上游还新：通常是本地改了 VERSION 但没推，或装了开发版。
+    # 不是错误，但要说清方向，否则"已是最新（上游 X）"会被误读成上游就是这个版本。
+    say(
+        f"自检通过：{name} 副本 {installed} 高于上游 {upstream}（来源：{source}）——"
+        "没有可更新的内容。副本较新可能是本地改动未推送或装了开发版。"
+    )
     sys.exit(0)
 
 kind = version_kind(installed, upstream)

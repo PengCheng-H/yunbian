@@ -1,7 +1,8 @@
 # AGENTS.md — {{PROJECT_NAME}} AI 编程助手指南
 
-> 供 AI 编程助手读取。开始任何任务前，先读本文件 + `docs/context.md`，再按需查 `docs/design/`。
-> **必读三件套**：本文件 / `docs/context.md` / `docs/versions/README.md`。
+> 供 AI 编程助手读取。**每次会话开工前只读两份**：本文件 + `docs/context.md`。
+> 其余文档（`WORKFLOW.md`、`versions/`、`design/` 等）**按阶段查**，不要开工时全读——把上下文留给任务本身。
+> 不确定该读哪份时，查 §6 文档导航。
 
 ## 0. 部署与变更管控（最高优先级，人机同规）
 
@@ -66,21 +67,25 @@
 
 ## 6. 文档导航
 
-| 文档 | 路径 | 说明 |
-|------|------|------|
-| 部署与变更管控 | `DEPLOYMENT.md` | ★ 部署规则唯一入口 |
-| AI 上下文 | `docs/context.md` | ★ 当前状态、已完成/待办 |
-| 人工阻塞清单 | `docs/blockers.md` | ★ 唯一权威清单 |
-| 版本目录 | `docs/versions/README.md` | ★ 版本分工与时间线 |
-| 接入盘点 | `docs/adoption/00-接入盘点.md` | 存量项目：旧文档去向 + 业务↔代码映射（接完即冻结） |
-| 产品需求 | `docs/prd/` | 需求与验收标准 |
-| 技术设计 | `docs/design/` | 方案与规范 |
-| 架构决策 | `docs/architecture/` | 架构与 ADR |
-| 测试体系 | `docs/testing/` | 分层与执行 |
-{{#full}}| 配置清单 | `docs/config/` | 环境变量与开关 |{{/full}}
-| CI/CD | `docs/cicd/` | 发布与回滚 |
-{{#full}}| 帮助手册 | `docs/help/` | 用户使用说明 |{{/full}}
-| 变更记录 | `docs/changelog.md` | 版本历史 |
+> 下表是**路由表**，不是阅读清单。开工只读本文件 + `context.md`，其余按「何时读」列到点再读。
+
+| 文档 | 何时读 |
+|------|--------|
+| `DEPLOYMENT.md` | ⚠️ 任何涉及线上/服务器的动作前**必读** |
+| `docs/blockers.md` | ⚠️ 涉及发布/第三方/通知/i18n 前必读 |
+| **`docs/versions/registry.md`** | ⚠️ **动手写代码前必读**——★ **唯一仲裁点**：先在这里拿号，拿不到不许动手 |
+| `docs/design/` | ⚠️ 涉及数据/接口/架构变更前必读 |
+| `docs/context.md` | **每次会话开工必读**（已含在开头两份里） |
+| `docs/versions/README.md` | 要发版、或不清楚版本信息该写哪时 |
+| `docs/WORKFLOW.md` | 走完整流水线、或要查某阶段放行条件时 |
+| `docs/adoption/00-接入盘点.md` | 存量项目接入阶段（接完即冻结） |
+| `docs/prd/` | 澄清需求、写验收标准时 |
+| `docs/architecture/` | 改动触及模块边界时 |
+| `docs/testing/` | 写用例、执行测试时 |
+| `docs/cicd/` | 改流水线、发布或回滚时 |
+{{#full}}| `docs/config/` | 涉及环境变量/开关时 |{{/full}}
+{{#full}}| `docs/help/` | 用户可见功能变更时 |{{/full}}
+| `docs/changelog.md` | A/B 级改动归档时 |
 
 ## 7. 有意偏离设计文档
 
@@ -92,12 +97,15 @@
 
 ## 8. AI 助手工作流建议
 
-1. **读上下文**：先读 AGENTS.md + docs/context.md + docs/versions/README.md。
+1. **读上下文**：只读 AGENTS.md + `docs/context.md`。版本分工、工序、设计文档都按阶段查，不开工时全读。
 2. **查设计**：涉及数据/接口变更先读对应 design 文档。
-3. **改代码**：遵循第 5 节规范。
-4. **验证**：按 §8.1 改动级别选测试范围，非全量不跑全量测试。
-5. **更新文档**：按 §8.1 变更同步清单逐项核对。
-6. **打 tag**：每次独立改动必须 commit + tag + push。
+3. **先占版本号**（要产出新版本时）：`./scripts/version-claim.sh claim vX.Y.Z --topic "主题"`，登记进 `docs/versions/registry.md` 并推到远端。**没占到号不要开工**——详见 §8.2。
+4. **改代码**：遵循第 5 节规范。
+5. **验证**：按 §8.1 改动级别选测试范围，非全量不跑全量测试。
+6. **更新文档**：按 §8.1 变更同步清单逐项核对。
+7. **落地并打 tag**：**commit → `./scripts/version-claim.sh land vX.Y.Z` → tag → push**。tag 号必须是第 3 步占到的那个。
+   - **land 必须在 commit 之后、tag 之前**：land 会把当前 HEAD 记进注册表的「tag 提交」列。顺序反了（先 land 再 commit），记下的就是改动**之前**的提交，事后反查"这次发版对应哪段代码"会指错。
+   - 已经打了 tag 才发现顺序反了：`land vX.Y.Z --at vX.Y.Z` 把登记改到 tag 实际指向的提交；脚本会提示两者不一致。
 
 ### 8.1 变更同步清单（DoD——代码完成 ≠ 任务完成）
 
@@ -109,8 +117,35 @@
 
 不适用项须在回复中说明原因，不允许静默跳过。
 
-### 8.2 tag 命名规则
+### 8.2 tag 命名规则与版本号抢占
 
-- 含代码改动：`vX.Y.Z`，patch 递增，每次独立改动必打。
-- 纯文档/治理：`docs-vX.Y.Z`，独立号段。
-- 大功能 `vX.Y.0` 在实质功能新增/架构变更时递增；用过版本号永久不复用。
+- 含代码改动走 `vX.Y.Z`（patch 递增，每次独立改动必打）；纯文档/治理走 `docs-vX.Y.Z`，独立号段；用过号**永久不复用**。
+- 大功能 `vX.Y.0` 仅在实际功能新增/架构变更时递增。
+- **版本号必须先占后用**，`docs/versions/registry.md` 是唯一仲裁点：
+
+```bash
+./scripts/version-claim.sh next                               # 只看下一个可用号
+./scripts/version-claim.sh claim vX.Y.Z --topic "主题"         # 占号（推到远端才算占到）
+./scripts/version-claim.sh claim vX.Y.Z --if-free --topic "…"  # 被占就自动顺延
+./scripts/version-claim.sh land vX.Y.Z                        # 落地（记当前 HEAD；必须排在 commit 之后）
+./scripts/version-claim.sh land vX.Y.Z --at vX.Y.Z            # 已先打了 tag：把登记改到 tag 指向的提交
+./scripts/version-claim.sh release vX.Y.Z                     # 弃号（号仍永久作废）
+./scripts/version-claim.sh check                              # 注册表 vs 真实 tag 体检
+./scripts/version-claim.sh worktree vX.Y.Z                    # 建 ../<项目>-vX.Y.Z，分支 ver/vX.Y.Z
+```
+
+**三条硬规则（并行时缺一条就出事）**：
+
+1. **先占号再动工。** 占号是 CAS（基于远端主分支的 non-fast-forward 校验），撞了会被明确拒绝而不是悄悄覆盖。各会话独立判号，撞了要到提交阶段才发现，代价最大。
+2. **占号必须推到远端。** 只改本地 `registry.md` 别人看不见，等于没占。
+3. **不要 `git add -A` / `git add .`。** 共用工作区会把别人改到一半的文件卷进你的 commit，**diff 里还看不出来**，review 才会发现。按路径显式添加；提交前先 `git status --short` 逐条确认"这是我改的吗"，不确定的一律不加；提交信息里写清版本号，便于和 `registry.md` 那行对上。
+
+**worktree 的局限**：它隔离工作区与索引，但**不隔离 `refs`**——实测一个 worktree 建的 tag，另一个立刻可见并报 `already exists`。所以 worktree 解决"改文件互相踩"，**解决不了"抢同一个版本号"**，占号这一步不能省。
+
+**号不撞 ≠ 能并行跑通**：**端口**（每会话固定端口段 3100/3200 写进各自 `.env`）、**测试数据库**（独立 schema 或独立临时库文件，绝不共用）、依赖与生成物（下载缓存可共享，安装结果各自保留）这三样 worktree 也不解决——它只检出被跟踪文件，`.env`、本地库、`node_modules` 通常被 gitignore 排除，**新目录里根本不存在**。建完 worktree 第一件事是按 `.env.example` 补环境，否则测试必因缺变量失败，且最容易被误判成代码问题。
+
+**CI 侧是并列防守，不是替代**：`concurrency` 组管"同一组同时只跑一个 run"（发版用 `cancel-in-progress: false` 排队，CI 检查才用 `true`）；占号脚本管"撞了也不出错"。只配 `concurrency` 不够——它管不到本地手工发版，也管不到别的 CI 平台。
+
+> **没占到号就写完才发现**：补 `claim` 仍有效，只是失去提前发现撞号的好处；若号已被别人占走，**改号必须把 `implemented/`、`changelog.md`、时间线里的号一起改**，不要只改 tag。
+>
+> 展开版（为什么不用本地锁文件、多会话推荐姿势、TTL 与弃号、CI 细节）见 [`docs/versions/registry.md`](docs/versions/registry.md)——这里只留规则与命令，细节不重复。与本文冲突时以本文为准。

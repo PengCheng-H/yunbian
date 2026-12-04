@@ -22,7 +22,7 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前：`eng-doc-system` 1.7.1（工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 存量项目接入 + 版本自检 + 骨架版本台账）。
+当前：`eng-doc-system` 1.11.0（工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与依赖/性能/测试有效性三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账）。
 
 ## 2. 目录结构
 
@@ -41,7 +41,8 @@ skills/<name>/
 1. **单一真源**：同一信息只写一处。`SKILL.md` 只放"何时用、怎么用、资源在哪"，细节放 `references/`；`references/` 不重复粘贴模板正文，模板只在 `assets/`。
 2. **模板必须可生成**：`.tpl` 里的相对链接、目录结构、`{{占位符}}` 必须能被 `init_doc_system.py` 正确落地。改模板后必须实测。
    - 涉及 `--mode lite` 跳过的目录时，用 `{{#full}}…{{/full}}` / `{{#lite}}…{{/lite}}` 条件块给出两种表述（**须写在同一行内**，详见 `skills/eng-doc-system/references/doc-templates.md`「模板语法」）。
-   - 验收：full 与 lite 两种模式各跑一遍 `init` + `verify`（`--mode` 必须配对），full 产物须与改动前逐字节一致。
+   - 涉及视觉方案与 `docs/assets/` 的表述，还要用第二维 `{{#ui}}…{{/ui}}` / `{{#noui}}…{{/noui}}` 包住（项目形态，对应 `--ui`）。两维正交、可嵌套，如 `{{#ui}}{{#full}}…{{/full}}{{/ui}}`；解析是栈式的，嵌套合法。
+   - 验收：full 与 lite 两种模式各跑一遍 `init` + `verify`（`--mode` 必须配对），涉界面与 `--ui no` 各一遍，full 产物须与改动前逐字节一致。别手工把 `{{#ui}}` 拆到多行——条件块必须在同一行内闭合，跨行会直接报错。
    - **索引必须真的链到子文件**：目录 `README.md` 里列文件时用 `[名称](./文件.md)`，不要只写行内代码 `` `文件.md` ``。行内代码在在线站点里不可点击，且会让该文件成为孤儿（`verify` 新增的孤儿检测会报）。
    - **每条新产物都要被索引**：模板新增文件时，同步在对应 `README.md` 加一行链接，否则 `init` 出来的骨架自带孤儿文档。
 3. **版本三段**：skill 的 `VERSION` / `SKILL.md` frontmatter `version` / `CHANGELOG.md` 最新条目三者必须一致。
@@ -74,7 +75,7 @@ python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
 rm -rf "$TMP"
 ```
 
-> `init` 与 `verify` 的 `--mode` 必须一致（`full`/`lite`）；不一致会误报"缺失必备文件"。
+> `init` 与 `verify` 的 `--mode` 必须一致（`full`/`lite`）；不一致会误报"缺失必备文件"。项目形态由台账 `docs/.doc-system.json` 的 `ui` 字段决定，`verify` 自动读取，无需再传参。
 
 CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 时自动跑同一套检查（ubuntu + macOS 双跑）。
 **红灯即打回**，不要靠 `--no-verify` 绕过；本地提交前先跑 `./scripts/verify.sh`。
@@ -87,6 +88,14 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter `version`。
 5. 改完 skill 内容要跑 `./scripts/install.sh <name>` 更新本机副本，否则 agent 仍加载旧副本。
 6. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
+
+> **本仓库自己的 tag 也要先占号。** 上面第 6 步的顺序是「先看 `repo-v*` 已被谁占了 → 定号 → 再提交」，而不是写完再挑一个没人用的号：并行会话下后者必然撞车。看当前占用：
+>
+> ```bash
+> git tag -l 'repo-v*' | sort -V | tail -3     # 已落地
+> git log --oneline -5                          # 在途
+> ```
+> 号一旦 push 就是别人的，不可复用；`repo-v1.1.11` 之后的号只能往上走。
 
 ## 6. 文档导航
 

@@ -4,12 +4,22 @@
 
 ## ⭐ AI 助手必读
 
-| 文档 | 内容 |
+**每次会话开工前只读两份**（合计约 3k token，别把下面「按阶段查」的也一起读）：
+
+| 必读 | 内容 |
 |------|------|
-| [WORKFLOW.md](./WORKFLOW.md) | ★ 人机协同流水线：S0–S10 + S6.5 提交工序、四道人门禁 + CI、热修旁路、门禁留痕、双闭环 |
+| [../AGENTS.md](../AGENTS.md) | 项目规范、agent 边界与协作规则、AI 工作流 |
 | [context.md](./context.md) | 当前实现状态快照：已完成/待办/关键决策 |
-| [../AGENTS.md](../AGENTS.md) | 项目规范、agent 边界与协作规则 |
-| [versions/README.md](./versions/README.md) | 版本目录索引与分工表 |
+
+**按阶段查**（不是开工必读，做到对应阶段再读）：
+
+| 文档 | 什么时候读 | 内容 |
+|------|-----------|------|
+| [WORKFLOW.md](./WORKFLOW.md) | 走完整流水线、或要查某阶段的放行条件时 | 人机协同流水线：S0–S10 + S6.5 提交工序、四道人门禁 + CI、热修旁路、门禁留痕、双闭环 |
+| [versions/README.md](./versions/README.md) | 要发版、或不清楚版本信息该写哪 | 版本目录索引与分工表 |
+| [versions/registry.md](./versions/registry.md) | **动手写代码前**（拿号是强制第一步） | **版本号注册表（抢占制）**：动工前先在这里拿号 |
+
+> **为什么不是全部必读**：AGENTS.md 与 context.md 之外的文件都只在特定阶段才用得上，每次会话都整份读会白烧 8k+ token，并且挤掉项目本身的上下文。**不确定该读哪份时，先读 AGENTS.md 的文档导航表。**
 
 ### 目录 ↔ 工序对应（按 [WORKFLOW.md](./WORKFLOW.md) 的 S 阶段查文档）
 
@@ -20,13 +30,13 @@
 | S0 备忘录 | `note.md` |
 | S1 澄清立项 | `context.md`、`blockers.md` |
 | S2 PRD | `prd/` |
-| S3 设计 | `design/`{{#full}}、`architecture/adr/`{{/full}} |
+| S3 设计 | `design/`{{#ui}}、`assets/`（设计稿与参考图{{#full}}、`architecture/adr/`{{/full}}）{{/ui}}{{#noui}}{{#full}}、`architecture/adr/`{{/full}}{{/noui}} |
 | S4 测试设计 | `testing/` |
-| S5 计划 | `versions/planned/` |
+| S5 计划 | `versions/registry.md`（先占号）+ `versions/planned/` |
 | S6–S6.5 编码与提交 | 代码仓 + `AGENTS.md` + S6.5 commit/tag/push |
 | S7 测试验收 | {{#full}}`audit/`{{/full}}{{#lite}}`testing/` 测试报告{{/lite}} |
 | S8 部署 | `cicd/` + `DEPLOYMENT.md`（人工确认） |
-| S9 归档 | `versions/implemented/`、`changelog.md`{{#full}}、`help/`{{/full}} |
+| S9 归档 | `versions/implemented/`、`changelog.md`{{#full}}、`help/`{{/full}}{{#ui}}、`versions/assets/`（上线截图）{{/ui}} |
 | S10 回流复盘 | `blockers.md`、`AGENTS.md` 反例节{{#full}}、`audit/`{{/full}} |
 
 ## 文档导航
@@ -37,11 +47,12 @@
 | [design/](./design/) | 技术设计与专题方案（怎么做） |
 | [architecture/](./architecture/) | {{#full}}架构与 ADR（关键取舍）{{/full}}{{#lite}}架构与关键取舍{{/lite}} |
 | [testing/](./testing/) | 测试策略与分层 |
-{{#full}}| [audit/](./audit/) | 审查/审计报告 |{{/full}}
+{{#full}}| [audit/](./audit/) | **跨版本审查体系**：审查基线（三档深度 + 触角）、审查台账（触发判据 + 锚点）、报告模板、历次报告 |{{/full}}
 {{#full}}| [config/](./config/) | 配置清单、多环境差异、开关 |{{/full}}
 | [cicd/](./cicd/) | 流水线、发布与回滚 |
 {{#full}}| [help/](./help/) | 内嵌帮助手册源（用户怎么用） |{{/full}}
 | [versions/](./versions/) | 版本中心（已实现/规划/归档） |
+{{#ui}}| [assets/](./assets/) | 视觉与设计资源（设计稿 / 参考图 / UI Demo / 切图 / 图标 / 字体 / 样机） |{{/ui}}
 | [adoption/00-接入盘点.md](./adoption/00-接入盘点.md) | 存量接入盘点（每个既有文档的去向都记在这里） |
 | [blockers.md](./blockers.md) | 人工阻塞事项唯一权威清单 |
 | [note.md](./note.md) | 未实现/待决/暂缓备忘录 |
