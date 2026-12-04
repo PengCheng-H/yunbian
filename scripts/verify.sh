@@ -306,141 +306,30 @@ rm -rf "$UI_TMP"
 # 8. 版本号抢占：注册表 + version-claim.sh 的行为契约
 #    这是多会话/多 Agent 并行时不抢同一个 tag 的唯一机制，最怕的是"看起来能用但仲裁失效"：
 #    并发下两人都占到同一个号，问题会一直到打 tag 才暴露。
+#
+#    实现在 scripts/test-version-claim.sh，**CI 调的是同一份**。
+#    之前 CI 里手工抄了一份副本，两边很快漂移，且 CI 那份从未真正跑过
+#    （1.9.0 一直未提交），第一次进 CI 就炸了两个错。同一段逻辑只能有一份。
 echo ""
 echo "== 版本号抢占 =="
-VC_TMP="$(mktemp -d)"
-KIT_SCRIPTS="$SKILLS_DIR/eng-doc-system/assets/doc-kit/_root/scripts"
-VC_SRC="$KIT_SCRIPTS/version-claim.sh.tpl"
-
-# 生成骨架时必须带出注册表与抢占脚本（少了任何一个，机制都不成立）
-mkdir -p "$VC_TMP/have"
-python3 "$INIT" "$VC_TMP/have" --name 演示 >/dev/null 2>&1
-[ -f "$VC_TMP/have/docs/versions/registry.md" ] && ok "生成骨架带出版本注册表" \
-  || fail "生成骨架缺 docs/versions/registry.md（并行时会抢号）"
-[ -f "$VC_TMP/have/scripts/version-claim.sh" ] && ok "生成骨架带出抢占脚本" \
-  || fail "生成骨架缺 scripts/version-claim.sh"
-
-# 脚本语法（bash 3.2 兼容；仓库里反复踩过全角括号吞变量名的坑）
-if bash -n "$VC_SRC" 2>/dev/null; then ok "抢占脚本语法通过"; else fail "抢占脚本语法错误"; fi
-if grep -qE '\$[a-zA-Z_][a-zA-Z0-9_]*[（(]' "$VC_SRC"; then
-  fail "抢占脚本有变量名后紧跟全角括号（bash 3.2 会吞掉变量名）"
+if bash "$REPO_ROOT/scripts/test-version-claim.sh"; then
+  VC_OK=0
 else
-  ok "抢占脚本无 bash 3.2 变量边界坑"
+  VC_OK=1
+  FAIL=$((FAIL+1))
 fi
 
-# 真实并发仲裁：两个克隆同时抢同一个号，必须恰好一个成功
-CC="$VC_TMP/cc"; mkdir -p "$CC"
-git init -q --bare "$CC/r.git"
-# 必须在 push 之前把裸仓库的 HEAD 指向 main，否则 clone 出来的是空的 master，
-# 另一半的脚本根本不存在（这个坑实测踩到过：B 侧 rc 取不到、日志为空）
-git -C "$CC/r.git" symbolic-ref HEAD refs/heads/main
-git clone -q "$CC/r.git" "$CC/a" 2>/dev/null
-mkdir -p "$CC/a/docs/versions" "$CC/a/scripts"
-cp "$SKILLS_DIR/eng-doc-system/assets/doc-kit/versions/registry.md.tpl" "$CC/a/docs/versions/registry.md"
-cp "$VC_SRC" "$CC/a/scripts/version-claim.sh"
-chmod +x "$CC/a/scripts/version-claim.sh"
-git -C "$CC/a" -c user.email=a@t -c user.name=agentA add -A
-git -C "$CC/a" -c user.email=a@t -c user.name=agentA commit -qm init
-git -C "$CC/a" branch -M main
-git -C "$CC/a" push -q origin main
-git clone -q "$CC/r.git" "$CC/b" 2>/dev/null
-git -C "$CC/b" config user.email b@t
-git -C "$CC/b" config user.name agentB
-
-# 注意重定向用绝对路径：cd 之后相对路径会落到子目录里，读回来时找不到
-# 子 shell 里必须 set +e：外层是 set -e，失败的那一路会被直接终止，
-# 连 "rc=$?" 这行都写不进去，断言只能拿到空值（实测踩过）
-( set +e; cd "$CC/a" && ./scripts/version-claim.sh claim v1.0.0 --topic "A 的任务" >"$CC/a.log" 2>&1; echo "rc=$?" >>"$CC/a.log" ) &
-( set +e; cd "$CC/b" && ./scripts/version-claim.sh claim v1.0.0 --topic "B 的任务" >"$CC/b.log" 2>&1; echo "rc=$?" >>"$CC/b.log" ) &
-wait
-a_rc="$(sed -n 's/^rc=//p' "$CC/a.log" 2>/dev/null | tail -1)"
-b_rc="$(sed -n 's/^rc=//p' "$CC/b.log" 2>/dev/null | tail -1)"
-if { [ "$a_rc" = "0" ] && [ "$b_rc" = "1" ]; } || { [ "$a_rc" = "1" ] && [ "$b_rc" = "0" ]; }; then
-  ok "并发抢同一号：恰好一个成功、一个被拒（CAS 生效）"
-else
-  fail "并发抢同一号的结果不对（A rc=${a_rc:-?} / B rc=${b_rc:-?}，应一成一败）"
-fi
-# 光"恰好一成一败"还不够：两边各读各的旧快照，也可能凑出一成一败（后到者强推覆盖），
-# 但那不是仲裁、是静默覆盖——先占的人以为占了号，实际登记被抹成别人的。
-# 所以必须只认**失败方日志里的终态拒绝**，且成功方必须是那个留在注册表里的人。
-if [ "$a_rc" = "0" ]; then win_topic="A 的任务"; lose_log="$CC/b.log"; else win_topic="B 的任务"; lose_log="$CC/a.log"; fi
-if grep -q '已被占用' "$lose_log" 2>/dev/null && ! grep -q '抢占成功' "$lose_log" 2>/dev/null; then
-  ok "失败一方收到的是终态拒绝（已被占用），不是重试后静默成功"
-else
-  fail "失败一方没有收到终态拒绝信号：可能是各读旧快照后静默覆盖（先占者的登记被抹掉了）"
-fi
-
-# 注册表里该号只能出现一次——两人都占到同一号是最坏情况
-REG_AT_HEAD="$(git -C "$CC/a" show "$(git -C "$CC/a" ls-remote origin refs/heads/main | awk '{print $1}'):docs/versions/registry.md" 2>/dev/null)"
-dup="$(printf '%s\n' "$REG_AT_HEAD" | grep -cE '^\| v1\.0\.0 \|' || true)"
-[ "$dup" = "1" ] && ok "并发后注册表里该号只有一行" \
-  || fail "并发后注册表里该号出现 ${dup:-0} 行（应为 1）"
-
-# 最关键的一条：注册表里这一行必须就是"报成功的那一方"登记的。
-# 少了它，强推覆盖与真仲裁无法区分（两者都是"一成一败 + 只剩一行"）。
-# 必须精确比对主题字段，不能用子串匹配——"B 的任务"是"B 的任务-被覆盖"的子串。
-reg_topic="$(printf '%s\n' "$REG_AT_HEAD" | awk -F'|' '$2 ~ /v1\.0\.0/ { gsub(/^[ \t]+|[ \t]+$/, "", $5); print $5; exit }')"
-if [ "$reg_topic" = "$win_topic" ]; then
-  ok "注册表里留下的是成功一方的登记（没有把先占者抹成别人）"
-else
-  fail "注册表里 v1.0.0 的主题是「${reg_topic}」，成功方是「${win_topic}」——说明发生了覆盖"
-fi
-
-# --if-free：号被占时自动顺延，而不是失败
-git -C "$CC/b" pull -q --ff-only origin main 2>/dev/null || true
-set +e
-( set +e; cd "$CC/b" && ./scripts/version-claim.sh claim v1.0.0 --if-free --topic "B 顺延" >"$CC/if.log" 2>&1 ); if_rc=$?
-set -e
-if [ "$if_rc" -eq 0 ] && grep -qE '改用 v1\.0\.[1-9]' "$CC/if.log"; then
-  ok "--if-free 遇到占用会自动顺延"
-else
-  fail "--if-free 未正确顺延（rc=${if_rc}）"
-fi
-
-# land 记的是「当前 HEAD」，所以它必须在 commit 之后、tag 之前跑。
-# 顺序反了会记到改动之前的提交，事后从注册表反查"这次发版对应哪段代码"就指错了。
-# 这条断言用一个干净的克隆把正确顺序走一遍，再核对注册表记的 sha 与 tag 指向一致。
-LC="$VC_TMP/land"; rm -rf "$LC"; mkdir -p "$LC"
-git clone -q "$CC/r.git" "$LC/p" 2>/dev/null
-git -C "$LC/p" config user.email l@t; git -C "$LC/p" config user.name agentL
-# 用最新脚本覆盖（clone 里的可能已是同版本，commit 会因"无改动"返回 1——set -e 下会静默中断整段）
-cp "$VC_SRC" "$LC/p/scripts/version-claim.sh"; chmod +x "$LC/p/scripts/version-claim.sh"
-git -C "$LC/p" add -A
-git -C "$LC/p" commit -qm "sync script" >/dev/null 2>&1 || true
-LAND_VER="v2.0.0"
-( set +e; cd "$LC/p" && ./scripts/version-claim.sh claim "$LAND_VER" --topic "land 顺序" >"$LC/claim.log" 2>&1; echo "rc=$?" >>"$LC/claim.log" )
-# 正确顺序：先改+提交，再 land，再 tag
-( cd "$LC/p" && printf 'x\n' > feature.txt && git add feature.txt && git -c user.email=l@t -c user.name=agentL commit -qm "feat: 真正的改动" ) >/dev/null 2>&1 || true
-( set +e; cd "$LC/p" && ./scripts/version-claim.sh land "$LAND_VER" >"$LC/land.log" 2>&1; echo "rc=$?" >>"$LC/land.log" )
-( cd "$LC/p" && git tag -a "$LAND_VER" -m "release $LAND_VER" ) >/dev/null 2>&1
-reg_sha="$(cd "$LC/p" && git show "origin/main:docs/versions/registry.md" 2>/dev/null \
-  | awk -F'|' -v v="$LAND_VER" '$2 ~ v { gsub(/[ \t]/,"",$8); print $8; exit }')"
-tag_sha="$(git -C "$LC/p" rev-parse --short "${LAND_VER}^{commit}" 2>/dev/null || true)"
-if [ -n "$reg_sha" ] && [ "$reg_sha" = "$tag_sha" ]; then
-  ok "land 在 commit 之后登记：注册表记的提交与 tag 指向一致"
-else
-  fail "land 记的提交是 ${reg_sha:-?}，tag 指向 ${tag_sha:-?}——顺序错了会记到改动之前的提交"
-fi
-# 顺序反了必须能被识别：对已 land 的号用 --at 指向别的提交，必须报"不一致"。
-# 注意判定条件要收紧到只看"不一致"——把"状态已 land 被拒"也算通过是错的：
-# 那样 land 完全不支持 --at 时，会因为"先被状态拦下"而误判成"识别成功"。
-( set +e; cd "$LC/p" && ./scripts/version-claim.sh claim v2.1.0 --topic "at 校验" >"$LC/claim2.log" 2>&1; echo "rc=$?" >>"$LC/claim2.log" )
-( cd "$LC/p" && printf 'y\n' > feat2.txt && git add feat2.txt && git -c user.email=l@t -c user.name=agentL commit -qm "feat: 第二个改动" ) >/dev/null 2>&1 || true
-# 必须先让 tag 存在，否则"与 tag 不一致"这个检查无从触发（警告读的是真实 tag）
-( cd "$LC/p" && git tag -a v2.1.0 -m "release v2.1.0" ) >/dev/null 2>&1 || true
-# --at 必须指向一个真实存在的提交：用 HEAD~1（早于刚打的 v2.1.0 tag）。
-# 曾用 v1.0.0 —— 那个 tag 在并发测试里根本没有，rev-parse 报错，警告永远不会触发。
-( set +e; cd "$LC/p" && ./scripts/version-claim.sh land v2.1.0 --at HEAD~1 >"$LC/at.log" 2>&1; echo "rc=$?" >>"$LC/at.log" )
-if grep -q '不一致' "$LC/at.log" 2>/dev/null; then
-  ok "登记提交与 tag 指向不符时给出不一致警告（--at 生效）"
-else
-  fail "land 未识别登记提交与 tag 不一致（--at 可能被入口丢掉，或警告没触发）"
-fi
+# 下面这几条要检查"生成出来的骨架"里有没有这些规则，所以需要一份真实产物。
+# 单独建一份目录（不复用 test-version-claim.sh 里的临时目录——那个脚本自己会清）。
+VC_TMP_AGENTS_DIR="$(mktemp -d)"
+mkdir -p "$VC_TMP_AGENTS_DIR"
+python3 "$INIT" "$VC_TMP_AGENTS_DIR" --name 演示 >/dev/null 2>&1
+VC_TMP_AGENTS="$VC_TMP_AGENTS_DIR/AGENTS.md"
 
 # 规则必须落到"对方仓库的 AGENTS.md"上——那才是 agent 的第一入口。
 # 只写在 docs/versions/registry.md 里不够：agent 未必会去读那份，但一定会读 AGENTS.md。
 # 这几条容易在改模板时被顺手删掉，且删了没有任何报错，所以钉成断言。
-AG="$VC_TMP/have/AGENTS.md"
+AG="$VC_TMP_AGENTS"
 ag_missing=""
 # 导航检查必须限定在 §6 那张表里。全文 grep 会误判：§8.2 正文也提到 registry.md，
 # 导航行被删掉后照样能命中，等于这条断言恒真（反向验证时确实假通过了）。
@@ -472,7 +361,7 @@ fi
 # 「开工必读」只能有两份。四处各说各的（两件/三件/四件/五件，实测最大差 8716 token）
 # 比单处超标更糟：agent 不知道听谁的，且"必读范围"本身成了双真源。
 # 注意 set -e：grep -q 命中返回 0、未命中返回 1，所以用 if 而不是裸调用。
-GE="$VC_TMP/have/docs/README.md"
+GE="$VC_TMP_AGENTS_DIR/docs/README.md"
 stale=""
 for s in 必读三件套 必读四件 必读五件; do
   if grep -q -- "$s" "$GE" 2>/dev/null; then stale="${stale} ${s}"; fi
@@ -484,19 +373,17 @@ else
 fi
 
 # Claude Code 读 CLAUDE.md 不读 AGENTS.md——缺指针则整套规则在 Claude Code 里不生效。
-CL="$VC_TMP/have/CLAUDE.md"
+CL="$VC_TMP_AGENTS_DIR/CLAUDE.md"
 if [ -f "$CL" ] && grep -q 'AGENTS.md' "$CL" 2>/dev/null; then
   ok "CLAUDE.md 入口指针存在且指向 AGENTS.md"
 else
   fail "缺 CLAUDE.md 指针（Claude Code 不读 AGENTS.md，规则会完全失效）"
 fi
 
-# 周期审查机制：这是唯一能发现累积型腐化的一层（单版本门禁看不出
-# "同类 bug 反复/测试全绿但断言不住/依赖老化/性能漂移"）。
-# 断言重点不是"文件存在"，而是那几处**缺了会静默失效**的结构：
-# 没有锚点表 → 累积量算不出 → 判据永远不触发，且不报任何错。
-AL="$VC_TMP/have/docs/audit/01-审查台账.md"
-AB="$VC_TMP/have/docs/audit/00-审查基线.md"
+# 周期审查机制必须真的在骨架里，否则"该全面审一次了"永远没人提。
+# 这几条同时是 S10-R 的落地检查：判据、锚点、触角、判据信号、变异抽验缺一不可。
+AL="$VC_TMP_AGENTS_DIR/docs/audit/01-审查台账.md"
+AB="$VC_TMP_AGENTS_DIR/docs/audit/00-审查基线.md"
 au=""
 [ -f "$AL" ] || au="${au} 缺 01-审查台账.md"
 [ -f "$AB" ] || au="${au} 缺 00-审查基线.md"
@@ -517,7 +404,7 @@ else
 fi
 
 # S10-R 必须写进工序地图：只在 skill 里有方法论、项目里看不到，就不会有人执行。
-WF="$VC_TMP/have/docs/WORKFLOW.md"
+WF="$VC_TMP_AGENTS_DIR/docs/WORKFLOW.md"
 if [ -f "$WF" ] && grep -q 'S10-R' "$WF" 2>/dev/null \
    && grep -q '强制信号' "$WF" 2>/dev/null; then
   ok "WORKFLOW.md 含 S10-R 分支与强制信号判据"
@@ -525,7 +412,7 @@ else
   fail "WORKFLOW.md 缺 S10-R 周期审查分支（人或 agent 都不会想到要审）"
 fi
 
-rm -rf "$VC_TMP"
+rm -rf "$VC_TMP_AGENTS_DIR"
 
 # 9. CI 工作流可解析：run: 块里的 heredoc 顶格写会让 YAML 当成顶层键，
 #    这种错误 commit 阶段完全无感，推上去才发现"jobs 数为 0"。
@@ -533,7 +420,7 @@ echo ""
 echo "== CI 工作流 =="
 if [ -f "$REPO_ROOT/.github/workflows/verify.yml" ]; then
   if python3 -c 'import yaml' 2>/dev/null; then
-    if python3 - "$REPO_ROOT/.github/workflows/verify.yml" <<'PY' 
+    if python3 - "$REPO_ROOT/.github/workflows/verify.yml" <<'PY'
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 assert isinstance(d, dict) and d.get("jobs"), "缺少 jobs"
@@ -546,6 +433,22 @@ PY
     fi
   else
     warn "未安装 pyyaml，跳过工作流解析检查（pip install pyyaml）"
+  fi
+
+  # CI 里不得再手工复制验证逻辑。1.9.0 时 CI 抄了一份「版本号抢占」的副本，
+  # 两边很快漂移，且那份从未真正跑过（1.9.0 一直未提交），第一次进 CI 就炸。
+  # 修法是抽成 scripts/test-version-claim.sh 共用——这条断言防止再抄回来。
+  # 判定时先剔除 test-version-claim.sh 本身，否则连"调用共用脚本"也会被误判成副本。
+  if sed 's/test-version-claim\.sh//g' "$REPO_ROOT/.github/workflows/verify.yml" \
+     | grep -q 'version-claim\.sh'; then
+    fail "CI 里又出现了 version-claim.sh 的手工副本——验证逻辑只应存在于 scripts/test-version-claim.sh"
+  else
+    ok "CI 未复制版本号抢占的验证逻辑（共用 scripts/test-version-claim.sh）"
+  fi
+  if grep -q 'test-version-claim\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
+    ok "CI 调用共用的版本号抢占测试脚本"
+  else
+    fail "CI 未调用 scripts/test-version-claim.sh"
   fi
 else
   warn "未找到 .github/workflows/verify.yml"
