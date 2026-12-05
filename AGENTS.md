@@ -97,7 +97,43 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 > ```
 > 号一旦 push 就是别人的，不可复用；`repo-v1.1.11` 之后的号只能往上走。
 
-## 6. 文档导航
+## 6. 改动分级与变更同步清单（DoD）
+
+本仓库的产物是 skill 包，不是部署到服务器的应用，所以治理规则按"改了会不会影响已发布副本"分级；完成定义以"改完能不能安全发版"为准。
+
+**先判断要不要走发版流程**：
+
+```
+收到改动 → 是否触碰已发布内容（VERSION / SKILL.md frontmatter / CHANGELOG / 模板产物 / README 导航）？
+  ├─ 否（本地草稿、纯讨论）→ 不升版、不发版
+  └─ 是 → 按级别定验收范围 → 核对下表 → 人工确认 → release.sh 占号发版
+```
+
+**分级标准**：
+
+| 级别 | 适用场景 | 验收范围 | 版本动作 |
+|------|---------|---------|---------|
+| **A** | 新增 skill / 删除或重命名目录 / 改 `SKILL.md` 的 `name` / 破坏性模板改造 | `verify.sh` + full/lite 双模各 init+verify + 涉界面/`--ui no` 各一遍 | MINOR 或 MAJOR |
+| **B** | references 增补 / 模板或脚本功能增强 / 新增校验步骤 | `verify.sh` + 受影响模式的 init+verify | patch |
+| **C** | 错字、措辞、链接修正，不改变行为 | `verify.sh` | 可不单独发版，随下次 patch 并入 |
+
+**变更同步清单（改完逐条核对，不适用项要说明原因，不允许静默跳过）**：
+
+| 产物 | A | B | C |
+|------|---|---|---|
+| `./scripts/verify.sh` 全绿 | ✅ | ✅ | ✅ |
+| 临时目录 init+verify（`--mode` 配对） | ✅ 两模式 | ✅ 受影响模式 | ❌ |
+| 涉界面 / `--ui no` 双形态实测 | ✅ | ⚠️ 涉及视觉表述时 | ❌ |
+| full 产物与改动前逐字节对照 | ✅ | ⚠️ 改模板时 | ❌ |
+| 三处版本同步（VERSION / frontmatter / CHANGELOG） | ✅ | ✅ | ⚠️ 若发版 |
+| 根目录 `CHANGELOG.md` 新条目 | ✅ | ✅ | ✅ 可并入下一条 |
+| `./scripts/install.sh <name>` 更新本机副本 | ✅ | ✅ | ⚠️ 若改 skill 内容 |
+| 文档导航补链接（新增文件时） | ✅ | ✅ | ✅ |
+| 查看占用 → 人工确认 → `release.sh` 占号发版 | ✅ | ✅ | ❌ |
+
+> tag↔版本对照的唯一真源是根目录 `CHANGELOG.md`（按 tag 倒序，每条标注 skill 版本变化），不再另建对照表，避免双真源漂移。
+
+## 7. 文档导航
 
 | 需要 | 看 |
 |------|-----|
@@ -106,8 +142,9 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 怎么新增 skill | `docs/新增-skill-规范.md` |
 | 单个 skill 的方法论 | `skills/eng-doc-system/SKILL.md` |
 | 工序流水线方法论 | `skills/eng-doc-system/references/pipeline.md` |
+| 某个 `repo-v*` 对应哪个 skill 版本 | 根目录 `CHANGELOG.md`（按 tag 倒序，每条标注版本变化） |
 
-## 7. 常见反例（改前对照）
+## 8. 常见反例（改前对照）
 
 | 反例 | 后果 | 正确做法 |
 |------|------|----------|
