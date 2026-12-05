@@ -72,6 +72,12 @@ jobs:
       - name: 打 tag 脚本回归（release.sh 幂等性）
         run: ./scripts/test-release.sh
 
+      # release.sh 只推 tag、不推分支，发版后需 push-main.sh 补推。
+      # 它的契约是幂等 + 绝不 force push + 分叉保护——一旦被改坏，
+      # 发版后 origin/main 会静默落后，或更糟：把别人的提交覆盖掉。
+      - name: 推分支脚本回归（push-main.sh 幂等与分叉保护）
+        run: ./scripts/test-push-main.sh
+
       # install.sh 的空参数此前会静默装错位置（--project "" 装到全局），
       # 或连错误信息都打不出来（$name（ 触发 set -u unbound variable）。
       # 测试全在临时 HOME 里跑，不碰 CI 用户真正的 ~/.workbuddy。

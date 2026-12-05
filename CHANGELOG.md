@@ -2,6 +2,12 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.18] - 2026-12-06
+
+- **新增 `scripts/push-main.sh`**：发版后补推 main 分支。release.sh 只推 tag、不推分支，repo-v1.1.17 发版后 origin/main 落后一个提交，靠手工补推。本脚本幂等、绝不 force push、远端领先或分叉时报错不推、推完校验远端指向本地 HEAD，支持 `--dry-run` / `--remote` / `--branch`。
+- 配套 `scripts/test-push-main.sh`（19 项回归：首次推送、幂等、快进、dry-run、远端有新提交、分叉保护、参数防护）并接入 CI；README 发版章节与 AGENTS.md 常用命令、DoD 同步表均补上"发版后推 main"这一步。
+- 纯仓库工具改动，未触碰 `skills/`，`eng-doc-system` 版本保持 1.11.3。
+
 ## [repo-v1.1.17] - 2026-12-06
 
 - 仓库级 `AGENTS.md` 补「改动分级与变更同步清单（DoD）」：新增发版判断决策树、A/B/C 三级验收范围与逐条核对的同步表，原「文档导航」「常见反例」节顺延为第 7、8 节。

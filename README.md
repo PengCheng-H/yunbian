@@ -152,6 +152,15 @@ yunbian/                          # 仓库根（本项目）
 
 退出码：`0` 成功（含"无需操作"）／`1` 状态冲突／`2` 参数错误。回归测试：`./scripts/test-release.sh`。
 
+**发版后还要推分支**：`release.sh` 只推 tag，不推 `main`——发完版用 `scripts/push-main.sh` 补上，否则 `origin/main` 会落后于 tag 指向的提交（repo-v1.1.17 实际踩过）：
+
+```bash
+./scripts/push-main.sh --dry-run   # 先看会做什么
+./scripts/push-main.sh             # 推 main 到 origin（幂等）
+```
+
+它同样可重入：已同步就 0 退出、绝不 force push、远端领先或分叉时报错不推、推完校验远端指向本地 HEAD。退出码同 `release.sh`。回归测试：`./scripts/test-push-main.sh`。
+
 tag 消息默认取自 `CHANGELOG.md` 对应 `[repo-vX.Y.Z]` 条目：标题只有日期时取该节第一条；若该条首句以冒号收尾（内容全在缩进子项里），会自动拼上最浅层的前两条子项，避免消息断在"排查结论："这种半句话上。末尾仍不合适就用 `-m` 手写。
 
 ---

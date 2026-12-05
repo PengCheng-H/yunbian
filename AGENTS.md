@@ -63,7 +63,9 @@ bash skills/eng-doc-system/scripts/skill_selfcheck.sh
 
 # 打 tag + 推送（幂等；消息自动取自 CHANGELOG 对应条目，条目首句以冒号结尾时会拼上其子项）
 ./scripts/release.sh repo-vX.Y.Z --dry-run   # 先看计划
-./scripts/release.sh repo-vX.Y.Z
+./scripts/release.sh repo-vX.Y.Z             # 打 tag + 推 tag
+./scripts/push-main.sh --dry-run             # 看分支推送计划
+./scripts/push-main.sh                       # 推 main（release.sh 不推分支，必须补这一步）
 
 # release.sh 的回归测试（本地 bare 仓库，不碰网络）
 ./scripts/test-release.sh
@@ -129,7 +131,7 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 根目录 `CHANGELOG.md` 新条目 | ✅ | ✅ | ✅ 可并入下一条 |
 | `./scripts/install.sh <name>` 更新本机副本 | ✅ | ✅ | ⚠️ 若改 skill 内容 |
 | 文档导航补链接（新增文件时） | ✅ | ✅ | ✅ |
-| 查看占用 → 人工确认 → `release.sh` 占号发版 | ✅ | ✅ | ❌ |
+| 查看占用 → 人工确认 → `release.sh` 打 tag → `push-main.sh` 补推 main | ✅ | ✅ | ❌ |
 
 > tag↔版本对照的唯一真源是根目录 `CHANGELOG.md`（按 tag 倒序，每条标注 skill 版本变化），不再另建对照表，避免双真源漂移。
 
