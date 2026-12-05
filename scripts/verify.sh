@@ -77,6 +77,37 @@ for d in "$SKILLS_DIR"/*/; do
   fi
 done
 
+# 4b. 仓库根导航文档的 skill 版本号必须与 VERSION 一致。
+# 为什么单列一节：上面第 3 条只查 skill 包内部三处（VERSION/frontmatter/CHANGELOG），
+# 而 AGENTS.md 与 README.md 是 agent 和人各自的第一入口，也写着 skill 版本。
+# 这两处此前靠手工同步——实测注入漂移（改成 1.11.0）后 verify.sh 全绿无人察觉。
+# 只认「明确标注该 skill 版本」的那一行，不全文 grep：CHANGELOG 历史版本、
+# release 命令示例里的 repo-v1.1.4 都会命中，全文扫等于断言恒真或误报。
+echo ""
+echo "== 导航文档版本一致性 =="
+for d in "$SKILLS_DIR"/*/; do
+  [ -d "$d" ] || continue
+  name="$(basename "$d")"
+  file_ver="$(tr -d '[:space:]' < "$d/VERSION" 2>/dev/null || true)"
+  [ -n "$file_ver" ] || continue
+
+  for nav in "$REPO_ROOT/AGENTS.md" "$REPO_ROOT/README.md"; do
+    [ -f "$nav" ] || continue
+    # AGENTS.md：`当前：`eng-doc-system` 1.11.2（...）`
+    # README.md：`| [eng-doc-system](...) | 1.11.2 | ...`
+    # 先锁定含 skill 名的行，再从中取第一个 X.Y.Z 形式的版本号。
+    nav_line="$(grep -F "$name" "$nav" 2>/dev/null | grep -E '当前：|^\|' | head -1 || true)"
+    [ -n "$nav_line" ] || continue
+    nav_ver="$(printf '%s' "$nav_line" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+    [ -n "$nav_ver" ] || continue
+    if [ "$nav_ver" = "$file_ver" ]; then
+      ok "$(basename "$nav") 的 $name 版本与 VERSION 一致 (${file_ver})"
+    else
+      fail "$(basename "$nav") 标注 ${name}=${nav_ver}，但 VERSION=${file_ver}（升版后漏同步导航文档）"
+    fi
+  done
+done
+
 # 5. 模板内部链接（.tpl 之间）
 echo ""
 echo "== 模板内部链接 =="

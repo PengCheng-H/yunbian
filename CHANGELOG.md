@@ -2,6 +2,13 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.16] - 2026-12-06
+
+- `verify.sh` 新增「导航文档版本一致性」检查：`AGENTS.md` / `README.md` 标注的 skill 版本
+  必须与 `VERSION` 一致，堵住 1.11.1 → 1.11.2 升版时手工同步漏更新的缺口（eng-doc-system 1.11.3）。
+- 仓库由浅克隆补全为完整历史：`is-shallow-repository` true → false，可见提交 1 → 17，
+  `release.sh --at <rev>` 现在可以指定历史提交。纯本地历史补全，未推送、未改任何提交或 tag。
+
 ## [repo-v1.1.15] - 2026-12-06
 
 ### 修复
