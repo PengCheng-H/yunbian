@@ -81,6 +81,39 @@ jobs:
           python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目
           python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
 
+      # full × ui=no 是唯一没被其他步骤覆盖的组合：纯后端 / CLI 项目用 full
+      # 保留 audit / config 等治理文档，同时 --ui no 裁掉整套视觉产物。
+      # 缺了这步，这个组合的 bug 只能等用户在自己的项目里踩到。
+      - name: 端到端生成验证（full × 非界面）
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode full --ui no
+
+          # full 的治理文档必须还在
+          for f in docs/audit/00-审查基线.md docs/audit/01-审查台账.md \
+                   docs/config/01-环境变量清单.md docs/config/06-依赖与供应链基线.md; do
+            test -f "$TMP/$f" || { echo "✗ full×ui=no 缺治理文档 $f"; exit 1; }
+          done
+
+          # 视觉产物必须全部裁掉
+          for f in docs/design/05-视觉方案.md docs/assets/README.md; do
+            test ! -e "$TMP/$f" || { echo "✗ --ui no 仍生成视觉产物 $f"; exit 1; }
+          done
+
+          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" --mode full 2>&1 || true)"
+          printf '%s' "$OUT" | grep -q '✗' && { echo "✗ full×ui=no 验收有错误"; echo "$OUT"; exit 1; }
+          # 只看「警告」区段：正文里本来就有一句
+          # 「涉界面: 否（台账 ui=false，不校验视觉规范与资源目录）」，
+          # 拿全文 grep '视觉' 会把这句话当成违规提示（第一版就是这么误报的）。
+          WARN="$(printf '%s' "$OUT" | sed -n '/^警告:/,$p')"
+          printf '%s' "$WARN" | grep -q '视觉\|assets' \
+            && { echo "✗ --ui no 项目仍被提醒视觉规范"; echo "$OUT"; exit 1; }
+
+          echo "full×ui=no 正确：治理文档齐全、视觉产物裁剪、无视觉提醒"
+
       - name: 端到端生成验证（lite 模式）
         run: |
           set -euo pipefail
@@ -94,6 +127,94 @@ jobs:
       # 「同类 bug 换位置又出现 / 测试全绿但断言不住 / 依赖落后两个大版本 / 每版慢 3%」。
       # 这里不只验文件存在，而是验那几处**缺了会静默失效**的结构：
       # 没有锚点表 → 累积量算不出 → 判据永不触发，且不报任何错。
+      # --force 是全量重生成，会把用户手填的 context.md / AGENTS.md 换回模板。
+      # 没有备份的话，没版本库或未提交的项目就是永久丢失——所以这条必须进 CI，
+      # 否则哪天有人「优化」掉备份逻辑，本地和 CI 都不会有人发现。
+      - name: --force 覆盖前备份验证
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          TMP2="$(mktemp -d)"
+          trap 'rm -rf "$TMP" "$TMP2"' EXIT
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name demo >/dev/null
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP2" --name demo >/dev/null
+
+          # 用纯 ASCII 标记：中文在部分环境里会被 grep 当成二进制/编码问题，
+          # 断言本身就不该依赖 locale（实测踩过一次，trace 里全是乱码）。
+          MARK="USER_REAL_CONTENT_MARK"
+          for f in docs/context.md docs/changelog.md AGENTS.md; do
+            echo "$MARK $f" > "$TMP/$f"
+          done
+
+          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name demo --force >/dev/null
+
+          # ① 前提：真实内容必须已被覆盖（否则这条测试什么也没测到）
+          left=$(grep -rl "$MARK" "$TMP" 2>/dev/null | grep -v doc-system-backup | wc -l | tr -d ' ' || true)
+          [ "$left" = "0" ] || { echo "FAIL: --force 未覆盖（前提不成立 left=$left）"; exit 1; }
+
+          # ② 备份目录必须存在，且 3 份原文件都在
+          BK=$(ls -d "$TMP"/.doc-system-backup-* 2>/dev/null | head -1 || true)
+          [ -n "$BK" ] || { echo "FAIL: --force 覆盖了文件却没有备份目录（不可逆数据丢失）"; exit 1; }
+          saved=$(grep -rl "$MARK" "$BK" 2>/dev/null | wc -l | tr -d ' ' || true)
+          [ "$saved" = "3" ] || { echo "FAIL: 备份里只有 $saved/3 份原文件"; exit 1; }
+          test -f "$BK/RESTORE.md" || { echo "FAIL: 备份缺 RESTORE.md"; exit 1; }
+
+          # ③ 备份必须能真的恢复
+          cp "$BK/docs/context.md" "$TMP/docs/context.md"
+          grep -q "$MARK" "$TMP/docs/context.md" || { echo "FAIL: 备份文件无法恢复"; exit 1; }
+
+          # ④ 首次生成不该产生备份目录（否则只是造垃圾）
+          n=$(ls -d "$TMP2"/.doc-system-backup-* 2>/dev/null | wc -l | tr -d ' ' || true)
+          [ "$n" = "0" ] || { echo "FAIL: 首次生成就建了备份目录"; exit 1; }
+
+          echo "OK: --force 覆盖有备份、可恢复、首次生成不产生目录"
+
+      - name: 引用检查与版本漂移验证
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          S="$(pwd)/skills/eng-doc-system/scripts"
+          # init 要求目标目录已存在，不会替你造路径
+          mkdir -p "$TMP/a" "$TMP/b"
+
+          # ---- 反引号悬空引用必须被抓到（1.11.0 的假阴性）----
+          # 文档里绝大多数交叉引用写成 `design/03.md` 而不是 [文字](路径)，
+          # 旧实现只查后者，于是文档指向不存在的文件时 verify 报 0 错误。
+          python3 "$S/init_doc_system.py" "$TMP/a" --name A >/dev/null
+          printf '\n参见 `design/99-does-not-exist.md`。\n' >> "$TMP/a/docs/design/01-系统架构设计.md"
+          OUT="$(cd "$TMP/a" && python3 "$S/verify_doc_system.py" 2>&1 || true)"
+          printf '%s' "$OUT" | grep -q 'design/99-does-not-exist' \
+            || { echo "FAIL: 反引号引用指向不存在的文件，verify 没报（假阴性回来了）"; exit 1; }
+
+          # ---- 但源码树里真实存在的路径不能误报 ----
+          # 这条和上一条是互补的：只查文档扩展名限制了查什么，这里定怎么判。
+          # 文档里 `help/docs/ch08.md` 的基准是 frontend/admin/src/，文档不可能知道。
+          mkdir -p "$TMP/a/frontend/admin/src/help/docs"
+          printf '# ch\n' > "$TMP/a/frontend/admin/src/help/docs/ch08-x.md"
+          printf '\n后台见 `help/docs/ch08-x.md`。\n' >> "$TMP/a/docs/design/01-系统架构设计.md"
+          OUT2="$(cd "$TMP/a" && python3 "$S/verify_doc_system.py" 2>&1 || true)"
+          printf '%s' "$OUT2" | grep -q 'ch08-x' \
+            && { echo "FAIL: 源码树里真实存在的文件被报成悬空（误报会淹没真信号）"; exit 1; }
+
+          # ---- 版本落后必须列出具体缺失文件 ----
+          # 只改 version 字段不够（文件都在，自然没缺失），要真的删掉几个模拟旧骨架。
+          python3 "$S/init_doc_system.py" "$TMP/b" --name B >/dev/null
+          python3 - "$TMP/b" <<'PY'
+          import json, sys, pathlib
+          p = pathlib.Path(sys.argv[1]) / "docs/.doc-system.json"
+          d = json.loads(p.read_text(encoding="utf-8"))
+          d["version"] = "1.8.0"
+          p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
+          rm -f "$TMP/b/docs/cicd/README.md" "$TMP/b/docs/config/README.md"
+          OUT3="$(cd "$TMP/b" && python3 "$S/verify_doc_system.py" 2>&1 || true)"
+          printf '%s' "$OUT3" | grep -q '当前版本应有的文件' \
+            || { echo "FAIL: 版本落后只说该迁移，没列缺哪些文件（用户无法行动）"; exit 1; }
+
+          echo "OK: 反引号悬空被抓、源码树引用不误报、版本漂移列出缺失清单"
+
       - name: 周期审查机制验证
         run: |
           set -euo pipefail

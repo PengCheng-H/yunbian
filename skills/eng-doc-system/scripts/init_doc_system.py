@@ -9,6 +9,9 @@
 行为：
   - 复制 assets/doc-kit 下全部模板到目标项目，替换 {{PROJECT_NAME}} 等占位符。
   - 默认不覆盖已存在的同名文件（除非 --force）。
+  - --force 覆盖前，先把将被覆盖的文件快照到 <目标>/.doc-system-backup-<时间戳>/，
+    并打印备份位置。覆盖已填内容是**不可逆**的：没有版本库的项目此前只能靠手抄，
+    而有版本库的项目也得先 git checkout 才捞得回来。
   - --audit：存量项目接入的 A1 摸底。只读扫描既有 .md、代码模块、技术栈与 CI，
     输出盘点表草稿到 stdout（可重定向存盘），不创建/修改任何文件。
     处置决议（保留/合并/改写/废弃）必须人工判定，脚本不代劳。
@@ -17,6 +20,10 @@
   - 模板可用 {{#full}}…{{/full}} / {{#lite}}…{{/lite}} 条件块按模式保留不同表述，
     条件块须写在同一行内（整行条件块在丢弃时连换行一起去掉）。
   - 输出生成清单与 TODO 提示。
+
+注意 --force 的作用范围：它覆盖**模板生成的文件**（AGENTS.md / docs/ 下全部文档 /
+  CLAUDE.md）。覆盖前一律先备份到 .doc-system-backup-<时间戳>/。
+  业务代码、docs/ 下用户自建的文件不在模板清单里，--force 不会碰。
 """
 from __future__ import annotations
 
@@ -254,6 +261,69 @@ def dst_rel_for(tpl_rel: str) -> str:
     if dst_rel.endswith(".tpl"):
         dst_rel = dst_rel[:-4]
     return dst_rel
+
+
+BACKUP_PREFIX = ".doc-system-backup-"
+
+
+def backup_before_force(target: Path, dst_rels: list[str]) -> Path | None:
+    """--force 覆盖前，把将被覆盖的**已有文件**快照到备份目录。
+
+    为什么必须有这一步：`--force` 是全量重生成，会把用户已经手填的
+    context.md / changelog.md / AGENTS.md 等直接换回模板。实测一个
+    "运行半年"的项目，6 个含真实内容的文件被覆盖成模板，**零备份**，
+    而且脚本还接着打印"下一步：填充 TODO"。有版本库的能 git checkout 捞回来，
+    没有版本库或未提交的就是**永久丢失**。
+
+    备份目录放在项目根的 .doc-system-backup-<UTC 时间戳>/，保持原有的
+    相对路径结构，便于整目录覆盖回去。只备份确实存在的文件——
+    新建文件不需要备份，否则备份目录里会混入一堆模板副本，
+    反而看不出哪些是真正被覆盖的用户内容。
+
+    返回备份目录；没有任何文件被覆盖时返回 None（不留空目录）。
+    """
+    existing = []
+    for rel in dst_rels:
+        src = target / rel
+        if src.is_file():
+            existing.append((rel, src))
+    if not existing:
+        return None
+
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup_root = target / f"{BACKUP_PREFIX}{stamp}"
+    # 同一秒内连跑两次（脚本重入）时不能撞车覆盖掉上一份备份
+    seq = 1
+    while backup_root.exists():
+        backup_root = target / f"{BACKUP_PREFIX}{stamp}-{seq}"
+        seq += 1
+
+    for rel, src in existing:
+        dst = backup_root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(src.read_bytes())
+
+    (backup_root / "RESTORE.md").write_text(
+        "# 覆盖前备份\n\n"
+        f"生成时间：{stamp}（UTC）\n"
+        f"被覆盖文件数：{len(existing)}\n\n"
+        "本次 `--force` 全量重生成覆盖了下列文件的原有内容。要恢复某一个：\n\n"
+        "```bash\n"
+        "cp <本目录>/<相对路径> <项目根>/<相对路径>\n"
+        "```\n\n"
+        "要整批恢复（会覆盖回备份时的状态，之后的新改动会丢）：\n\n"
+        "```bash\n"
+        f"cd \"{backup_root.name}\" && find . -type f ! -name RESTORE.md "
+        "-exec sh -c 'mkdir -p \"$0/$(dirname \"$1\")\" && cp \"$1\" \"$0/$1\"' .. {} \\;\n"
+        "```\n\n"
+        "确认无需恢复后，整个目录可以直接删掉（它不在文档索引里，不会被 verify 判为孤儿）。\n\n"
+        "## 被覆盖的文件\n\n"
+        + "\n".join(f"- `{rel}`" for rel, _ in existing)
+        + "\n",
+        encoding="utf-8",
+    )
+    return backup_root
+
 
 
 # ---------------------------------------------------------------- A1 摸底（只读）
@@ -556,7 +626,9 @@ def main() -> int:
                     help="项目是否涉及界面（浏览器端前端 / 小程序 / 原生 App）。"
                          "no 时不生成 05-视觉方案.md 与 assets/ 资源目录；"
                          "不指定则视为 yes（涉界面是更常见的情形，且缺了比多了更难补救）")
-    ap.add_argument("--force", action="store_true", help="overwrite existing files")
+    ap.add_argument("--force", action="store_true",
+                    help="overwrite existing files（覆盖前会先把原文件备份到 "
+                         ".doc-system-backup-<时间戳>/，覆盖已填内容不可逆）")
     ap.add_argument("--no-claude", action="store_true",
                     help="不生成 CLAUDE.md 指针文件（默认生成：Claude Code 只读 CLAUDE.md，不读 AGENTS.md）")
     ap.add_argument("--audit", action="store_true",
@@ -617,6 +689,35 @@ def main() -> int:
     name = args.name or target.name
     created, kept, skipped = [], [], []
 
+    # --force 会全量重生成，把用户已填的内容换回模板。先算出「内容真的会变」的清单并备份，
+    # 再动任何文件——顺序反了就等于"先毁再备份"。
+    #
+    # 只备份内容有差异的文件：模板原样未动的文件覆盖回去也没损失，
+    # 把它们一起备份会让备份目录塞进几十个模板副本，反而看不出哪些是真被改过的。
+    backup_root = None
+    if args.force:
+        would_overwrite = []
+        for src in sorted(KIT.rglob("*")):
+            if not src.is_file():
+                continue
+            rel = src.relative_to(KIT).as_posix()
+            if args.mode == "lite" and any(rel.startswith(s) or rel == s for s in LITE_SKIP):
+                continue
+            if not args.ui and any(rel.startswith(s) or rel == s for s in UI_SKIP):
+                continue
+            dst_rel = dst_rel_for(rel)
+            dst = target / dst_rel
+            if not dst.is_file():
+                continue
+            try:
+                rendered = _render(src, args.mode, name, dst_rel, args.ui)
+            except ValueError as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            if dst.read_text(encoding="utf-8", errors="replace") != rendered:
+                would_overwrite.append(dst_rel)
+        backup_root = backup_before_force(target, would_overwrite)
+
     for src in sorted(KIT.rglob("*")):
         if not src.is_file():
             continue
@@ -676,6 +777,11 @@ def main() -> int:
     print(f"项目名: {name}   模式: {args.mode}   涉界面: {'是' if args.ui else '否'}   "
           f"skill 版本: {skill_version() or '?'}")
     print(f"版本台账: {MANIFEST_REL}")
+    if backup_root is not None:
+        covered = len(list((backup_root).rglob("*"))) - 1  # 减去 RESTORE.md
+        print(f"\n⚠️  --force 已覆盖 {covered} 个原有文件，覆盖前已备份到:")
+        print(f"     {backup_root}")
+        print(f"     恢复方法见 {backup_root.name}/RESTORE.md（确认无需恢复可整个目录删掉）")
     print(f"\n新建 {len(created)} 个文件:")
     for f in created:
         print(f"  + {f}")

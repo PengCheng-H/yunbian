@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -243,17 +244,88 @@ def check_visual_spec(root: Path, warnings: list[str], mode: str = "full",
             warnings.append(f"{VISUAL_SPEC} 缺少必需小节: {name}")
 
 
+def _kit_root() -> Path | None:
+    """定位本脚本所属 skill 的 doc-kit 模板目录（用于反推「应有哪些文件」）。"""
+    kit = Path(__file__).resolve().parent.parent / "assets" / "doc-kit"
+    return kit if kit.is_dir() else None
+
+
+def _init_module():
+    """取同目录的 init_doc_system 模块，用来复用 LITE_SKIP / UI_SKIP 与 dst_rel_for。
+
+    为什么 import 而不是复制一份常量：这两个集合决定"哪些产物不该存在"，
+    复制到 verify 里就必然与 init 漂移——历史上已经栽过一次
+    （CI 抄了一份 verify.sh 的实现，两边各改各的，直到 CI 第一次真跑才炸）。
+    同一份规则只能有一处定义。import 失败时退化为空集合（只是少列几个文件，不影响验收）。
+    """
+    try:
+        import init_doc_system as mod   # 同目录，直接 import
+        return mod
+    except Exception:
+        try:
+            import importlib.util
+            here = Path(__file__).resolve().parent / "init_doc_system.py"
+            spec = importlib.util.spec_from_file_location("init_doc_system", here)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)       # type: ignore[union-attr]
+            return mod
+        except Exception:
+            return None
+
+
+def expected_from_kit(mode: str, ui: bool) -> dict[str, str]:
+    """按当前 skill 的模板清单，反推「本项目应存在的产物」→ 模板相对路径。
+
+    为什么不解析 CHANGELOG 判断"哪个版本新增了哪些文件"：
+    CHANGELOG 是给人读的散文，格式随时会变；一旦改版式，解析就静默失效。
+    直接拿 kit 的文件树比，永远和当前 skill 的真实能力一致。
+
+    局限（必须承认）：这给出的是「按现在这版 skill，你该有什么」，
+    不是「你那一版之后新增了什么」。对迁移决策而言前者更有用——
+    用户要知道的是**现在缺什么**，而不是版本历史的考古。
+    已经被删掉/改名的模板不会出现在 kit 里，因此不会误报。
+    """
+    kit = _kit_root()
+    if kit is None:
+        return {}
+    mod = _init_module()
+    lite_skip = getattr(mod, "LITE_SKIP", set()) if mod else set()
+    ui_skip = getattr(mod, "UI_SKIP", set()) if mod else set()
+    expected: dict[str, str] = {}
+    for src in sorted(kit.rglob("*.tpl")):
+        rel = src.relative_to(kit).as_posix()
+        if mode == "lite" and any(rel.startswith(s) or rel == s for s in lite_skip):
+            continue
+        if not ui and any(rel.startswith(s) or rel == s for s in ui_skip):
+            continue
+        expected[dst_rel_for(rel)] = rel
+    return expected
+
+
+def dst_rel_for(tpl_rel: str) -> str:
+    """模板相对路径 → 生成后的相对路径（与 init_doc_system.py 保持一致）。"""
+    dst_rel = tpl_rel[len("_root/"):] if tpl_rel.startswith("_root/") else "docs/" + tpl_rel
+    if dst_rel.endswith(".tpl"):
+        dst_rel = dst_rel[:-4]
+    return dst_rel
+
+
 def check_manifest(root: Path, problems: list[str], warnings: list[str]) -> None:
     """读 docs/.doc-system.json，判断这套骨架是不是旧版 skill 生成的。
 
     没有台账只提醒不报错：老项目（本机制之前生成的）本来就没有，
     但这正是"看不出项目该不该迁移"的根因，所以值得提醒一次。
+
+    版本落后时**列出具体缺哪些文件**：只说"骨架由 1.8.0 生成、当前 1.11.0"
+    等于把判断成本全推给人——人得先去翻 CHANGELOG 才知道缺什么，
+    实际上没人会去翻，于是这条警告就等于没有。
     """
     path = root / MANIFEST_REL
     if not path.is_file():
         warnings.append(
             f"缺 {MANIFEST_REL}：无法判断骨架由哪一版 skill 生成。"
-            "重跑 init（加 --force 会覆盖已有内容，先备份）即可补上台账"
+            "重跑 init（加 --force 会覆盖已有内容，**覆盖前会自动备份**到 "
+            ".doc-system-backup-<时间戳>/）即可补上台账"
         )
         return
     try:
@@ -263,21 +335,79 @@ def check_manifest(root: Path, problems: list[str], warnings: list[str]) -> None
         return
 
     made = str(manifest.get("version") or "")
+    mode = str(manifest.get("mode") or "full")
+    ui = manifest.get("ui", True)
+    ui = True if ui is None else bool(ui)
     cur = skill_version()
+
     if not made:
         warnings.append(f"{MANIFEST_REL} 未记录 version 字段")
-    elif cur and vtuple(made) < vtuple(cur):
-        kind = version_kind(made, cur)
-        warnings.append(
-            f"骨架由 skill {made} 生成，当前 skill 为 {cur}（{kind}）——"
-            "对照 skill 的 CHANGELOG 判断是否需补齐新增模板；迁移由人决定，脚本不改内容"
-        )
-    elif cur and vtuple(made) > vtuple(cur):
+        return
+
+    if cur and vtuple(made) > vtuple(cur):
         warnings.append(f"骨架版本 {made} 高于当前 skill {cur}，可能用了更新版本的模板")
+        return
+
+    if cur and vtuple(made) < vtuple(cur):
+        kind = version_kind(made, cur)
+        msg = (f"骨架由 skill {made} 生成，当前 skill 为 {cur}（{kind}）——"
+               "迁移由人决定，脚本不改内容")
+
+        # 列出按当前 skill 能力应该存在、但项目里确实没有的产物
+        expected = expected_from_kit(mode, ui)
+        missing = sorted(rel for rel in expected if not (root / rel).exists())
+        if missing:
+            shown = missing[:12]
+            msg += (f"\n    缺 {len(missing)} 个当前版本应有的文件"
+                    f"（按 {mode}/ui={'是' if ui else '否'} 计）：")
+            msg += "".join(f"\n      - {m}" for m in shown)
+            if len(missing) > len(shown):
+                msg += f"\n      …另有 {len(missing) - len(shown)} 个"
+            msg += ("\n    补齐方式：重跑 init（默认不覆盖已存在文件，只补新的）——"
+                    "不必加 --force，加了会重写你已填的内容（虽然会先备份）")
+        warnings.append(msg)
+        return
+
+    # 同一版本但少文件：多半是上次 init 被中断，或有人手工删了模板产物
+    expected = expected_from_kit(mode, ui)
+    missing = sorted(rel for rel in expected if not (root / rel).exists())
+    if missing and len(missing) <= 8:
+        warnings.append(
+            f"骨架版本与 skill 一致（{cur}），但缺 {len(missing)} 个文件："
+            + ", ".join(missing)
+            + "——可能上次 init 被中断，重跑 init 即可补齐"
+        )
 
 
 def is_skipped(path: Path) -> bool:
     return any(part in SKIP_DIRS for part in path.parts)
+
+
+# 检查范围：只查**文档体系自己**的 markdown。
+#
+# 原实现用 `root.rglob("*.md")` 遍历整个仓库，在 gondola 这种真实项目上
+# 一次扫出 **430 条**警告——其中 410 条来自 `frontend/` 里 128 份**发布说明副本**
+# （`frontend/admin/src/release/docs/` 是 `docs/versions/` 的构建产物，相对链接
+# 是相对它自己那棵树写的，与项目文档无关），4 条来自 `.trae/`（外部工具目录）。
+# 真正的 16 条文档问题被「另有 400 条」截断吞掉 —— 一条报几百个误报的警告，
+# 等于没有警告，而且会让人形成「这条永远红、不用看」的条件反射。
+#
+# 判据：`docs/` 下的文档 + 根目录几份约定文件。源码树里散落的 .md 不属于本体系。
+_ROOT_DOC_FILES = ("AGENTS.md", "CLAUDE.md", "README.md")
+
+
+def iter_scope_md(root: Path):
+    """遍历**属于本文档体系**的 markdown（源码树 / 外部工具目录不参与检查）。"""
+    docs = root / "docs"
+    if docs.is_dir():
+        for md in docs.rglob("*.md"):
+            if is_skipped(md) or "archive" in md.relative_to(docs).parts:
+                continue
+            yield md
+    for name in _ROOT_DOC_FILES:
+        p = root / name
+        if p.is_file():
+            yield p
 
 
 def check_workflow(root: Path, problems: list[str], warnings: list[str]) -> None:
@@ -307,16 +437,21 @@ def check_readme_map(root: Path, warnings: list[str]) -> None:
 
 
 def check_links(root: Path, warnings: list[str]) -> None:
-    """相对链接有效性。
+    """相对链接有效性 —— 同时检查 Markdown 链接与**行内代码引用**。
 
     本模式/项目形态下不会生成的产物（lite 跳过的目录、非界面项目的 assets 等），
     init 已把指向它们的链接降级为纯文本；这里再兜一层——
     指向 _ABSENT_PATHS 的链接不算断链，否则用户会看到一堆本不该存在的红。
+
+    **为什么必须连反引号一起查**（1.11.1 修的假阴性）：
+    这套文档里绝大多数交叉引用写成 `` `design/03-接口设计.md` `` 这种行内代码，
+    而不是 `[文字](路径)`。原实现只匹配后者，于是
+    `docs/adoption/00-接入盘点.md` 里指向 `design/02-数据库设计.md`、
+    `docs/design/03-接口设计.md` 两处悬空引用（doc-kit 里根本没有这两个模板）
+    在 verify 里报 0 错误——**文档指向不存在的文件，工具却说一切正常**。
     """
     link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
-    for md in root.rglob("*.md"):
-        if is_skipped(md) or "archive" in md.parts:
-            continue
+    for md in iter_scope_md(root):
         try:
             text = md.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
@@ -336,6 +471,89 @@ def check_links(root: Path, warnings: list[str]) -> None:
                     continue
                 warnings.append(f"断链: {md.relative_to(root)} -> {raw}")
 
+        check_code_refs(root, md, text, warnings)
+
+
+# 行内代码引用的豁免：这些不是"文件不存在"，而是刻意留的占位或外部指针。
+_CODE_REF_SKIP_PREFIX = (
+    "references/", "scripts/", "assets/doc-kit/",   # skill 自身的内部文件
+    "skills/",
+)
+# 占位符 / 通配特征：出现在路径里就说明这条引用还没被替换成真实文件
+_CODE_REF_PLACEHOLDER = re.compile(
+    r"(YYYY-MM-DD|YYYY|vX\.Y\.Z|X\.Y\.Z|NN-|NN/|<[^>]*>|xxx|TODO|主题>|模块>|\*|\{[^}]*\})"
+)
+
+# **只对文档类扩展名做悬空检查。**
+# 这条限制是实测逼出来的：第一版把代码路径也一并查，结果在 gondola
+# 这个真实项目上一次报出 **663 条**「store/cart.ts 不存在」——它们全是
+# context.md 里对源码模块的正常引用，路径基准是项目根的 `miniapp/src/`，
+# 不是文档目录。把代码路径纳入检查，等于让这条警告彻底失去可信度。
+_CODE_REF_CHECK_EXT = {".md", ".yml", ".yaml", ".json", ".csv", ".tsv"}
+
+
+def check_code_refs(root: Path, md: Path, text: str, warnings: list[str]) -> None:
+    """检查行内代码 `` `path/to/file.md` `` 是否真的存在。
+
+    反引号比 Markdown 链接宽松得多（一句"按 AGENTS.md 的规定"也会命中），
+    所以判定故意做得宽容，只抓**确定不存在**的：
+      - 必须含 `/`（裸文件名归属不明，一律放过）且扩展名在 _CODE_REF_CHECK_EXT 里
+        （**代码文件不查**——见上面 _CODE_REF_CHECK_EXT 的注释）
+      - 占位符（YYYY-MM-DD / vX.Y.Z / NN- / <sha> / 通配符）跳过
+      - skill 内部文件（references/、scripts/）跳过
+      - 含空格视为命令，跳过
+      - **多个基准逐一尝试**：md 自身目录 → 其父目录 → `docs/` → 项目根
+        → 任意一层 `docs/*/`。文档里三种写法都真实存在：
+        相对自身的（`assets/x/README.md` 里的 `05-视觉方案.md` 实际在 `docs/design/`）、
+        相对 `docs/` 的（`v1.65.2` 里 `versions/README.md` 实际在 `docs/versions/`）、
+        以及从文档根起算的（`docs/versions/README.md`）。
+        `docs/` 这个基准不能省——省了会把真实存在的文件报成悬空。
+    """
+    code_re = re.compile(r"`([^`\n]+)`")
+    doc_topic_dirs = [p for p in (root / "docs").glob("*") if p.is_dir()]
+    seen = set()
+    for m in code_re.finditer(text):
+        raw = m.group(1).strip()
+        if not raw or raw in seen:
+            continue
+        seen.add(raw)
+        if raw.startswith(_CODE_REF_SKIP_PREFIX):
+            continue
+        if " " in raw or "\t" in raw:      # 命令，不是文件
+            continue
+        if _CODE_REF_PLACEHOLDER.search(raw):
+            continue
+        if raw.startswith(("http://", "https://", "#", "/", "file:")):
+            continue
+        base = raw.split("#")[0].split(":")[0]   # 去掉锚点与 path:line
+        if "/" not in base:
+            continue
+        suffix = posixpath.splitext(base)[1].lower()
+        if suffix not in _CODE_REF_CHECK_EXT:
+            continue
+
+        bases = [md.parent, md.parent.parent, root / "docs", root] + doc_topic_dirs
+        if any((b / base).exists() for b in bases):
+            continue
+        if _lite_absent(root, md.parent / base):
+            continue
+        # 文档里指向**源码树**的引用（`help/docs/ch08-presales.md` 在
+        # `frontend/admin/src/` 下、`src/pages.json` 在 `frontend/miniapp/` 下）：
+        # 路径基准是各端源码根，文档不可能知道。全仓能按后缀找到就算存在——
+        # 这和上面"只查文档扩展名"是互补的两半：前者限制查什么，这里定怎么判。
+        if _exists_anywhere(root, base):
+            continue
+        try:
+            rel_md = md.relative_to(root)
+        except ValueError:
+            rel_md = md
+        warnings.append(
+            f"悬空引用: {rel_md} 里 `{raw}` 在项目内不存在"
+            f"（若指 skill 内部文件，请写明「skill 的 references/…」）"
+        )
+
+
+
 
 def _lite_absent(root: Path, target: Path) -> bool:
     """本模式/项目形态下本就不生成的路径，用于豁免断链判定。"""
@@ -344,6 +562,29 @@ def _lite_absent(root: Path, target: Path) -> bool:
     except (ValueError, OSError):
         return False
     return any(rel == p.rstrip("/") or rel.startswith(p.rstrip("/") + "/") for p in _ABSENT_PATHS)
+
+
+# 全仓后缀索引：一条引用在文档基准里找不到时，用它判断"是否在源码树里真实存在"。
+# 惰性构建（第一次用到才建），单次 walk 而不是每条引用都 rglob——
+# gondola 上有 13 条待判引用 × 全仓 3 万文件，逐条遍历会慢到不可用。
+_SUFFIX_INDEX_CACHE: dict[Path, set[str]] = {}
+
+
+def _exists_anywhere(root: Path, base: str) -> bool:
+    """源码树里是否存在以 base 结尾的文件（按完整相对路径后缀匹配）。"""
+    base = base.lstrip("./")
+    idx = _SUFFIX_INDEX_CACHE.get(root)
+    if idx is None:
+        idx = set()
+        for p in root.rglob("*"):
+            if not p.is_file() or is_skipped(p):
+                continue
+            try:
+                idx.add(p.relative_to(root).as_posix())
+            except (ValueError, OSError):
+                continue
+        _SUFFIX_INDEX_CACHE[root] = idx
+    return any(rel == base or rel.endswith("/" + base) for rel in idx)
 
 
 def check_assets(root: Path, problems: list[str], warnings: list[str], mode: str = "full",

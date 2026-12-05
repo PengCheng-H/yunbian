@@ -303,6 +303,82 @@ else
 fi
 rm -rf "$UI_TMP"
 
+# 8. 1.11.1 新增的三项能力：--force 备份 / 反引号引用检查 / 版本漂移列缺失文件
+#    这三条的共同点是"以前静默失效"：--force 覆盖不备份（数据丢失）、
+#    反引号引用漏检（文档指向空气却报 0 错）、版本落后只说"该迁移了"不说缺什么。
+#    所以断言都做**正反两向**：注入缺陷必须红，还原必须绿。
+echo ""
+echo "== --force 备份 / 引用检查 / 版本漂移 =="
+ENH_TMP="$(mktemp -d)"
+trap 'rm -rf "$ENH_TMP"' EXIT
+SKILL_PY="$SKILLS_DIR/eng-doc-system/scripts"
+MARK="USER_REAL_CONTENT_MARK"
+
+# 8a. --force 覆盖前必须留备份，且备份里能找回原内容
+#     init 要求目标目录已存在（不会替你造路径），所以每个用例先 mkdir -p。
+mkdir -p "$ENH_TMP/a" "$ENH_TMP/b" "$ENH_TMP/c"
+python3 "$SKILL_PY/init_doc_system.py" "$ENH_TMP/a" --name A --mode full >/dev/null 2>&1
+printf '半年前的%s\n' "$MARK" > "$ENH_TMP/a/AGENTS.md"
+python3 "$SKILL_PY/init_doc_system.py" "$ENH_TMP/a" --name A --mode full --force >/dev/null 2>&1
+BK="$(find "$ENH_TMP/a" -maxdepth 1 -type d -name '.doc-system-backup-*' | head -1)"
+if [ -z "$BK" ]; then
+  fail "--force 覆盖了文件却没有备份目录"
+elif ! grep -rq "$MARK" "$BK"; then
+  fail "--force 有备份目录，但里面找不到被覆盖的原内容"
+elif [ ! -f "$BK/RESTORE.md" ]; then
+  fail "备份目录缺 RESTORE.md（用户不知道该怎么恢复）"
+else
+  ok "--force 覆盖前备份原内容，并给出恢复说明"
+fi
+
+# 8b. 不带 --force 时不该凭空造出备份目录
+python3 "$SKILL_PY/init_doc_system.py" "$ENH_TMP/b" --name B --mode full >/dev/null 2>&1
+python3 "$SKILL_PY/init_doc_system.py" "$ENH_TMP/b" --name B --mode full >/dev/null 2>&1
+if [ -n "$(find "$ENH_TMP/b" -maxdepth 1 -type d -name '.doc-system-backup-*' | head -1)" ]; then
+  fail "没加 --force 却生成了备份目录（不该覆盖却备份 = 噪音）"
+else
+  ok "非 --force 不产生备份目录"
+fi
+
+# 8c. 反引号里的悬空引用必须被查出来（Markdown 链接之外的那一半）
+printf '\n参见 `design/99-根本不存在.md`。\n' >> "$ENH_TMP/b/docs/design/01-系统架构设计.md"
+OUT_REF="$(cd "$ENH_TMP/b" && python3 "$SKILL_PY/verify_doc_system.py" 2>&1 || true)"
+if printf '%s' "$OUT_REF" | grep -q 'design/99-根本不存在'; then
+  ok "反引号悬空引用被抓到"
+else
+  fail "反引号引用指向不存在的文件，verify 却没报（回到 1.11.0 的假阴性）"
+fi
+
+# 8d. 但**真实存在的**源码树路径不能被误报（这条最怕过度收紧）
+mkdir -p "$ENH_TMP/b/frontend/admin/src/help/docs"
+printf '# ch\n' > "$ENH_TMP/b/frontend/admin/src/help/docs/ch08-x.md"
+printf '\n后台见 `help/docs/ch08-x.md`。\n' >> "$ENH_TMP/b/docs/design/01-系统架构设计.md"
+OUT_SRC="$(cd "$ENH_TMP/b" && python3 "$SKILL_PY/verify_doc_system.py" 2>&1 || true)"
+if printf '%s' "$OUT_SRC" | grep -q 'ch08-x'; then
+  fail "源码树里真实存在的文件被报成悬空（路径基准是各端源码根，文档不可能知道）"
+else
+  ok "源码树里存在的引用不误报"
+fi
+
+# 8e. 版本落后时必须列出**具体缺失文件**，而不是只说一句"该迁移了"
+#     注意：只改 version 字段不够——文件都还在，自然没有"缺失"。
+#     真实场景是旧版骨架本来就没生成那些文件，所以要真的删掉几个再比。
+python3 "$SKILL_PY/init_doc_system.py" "$ENH_TMP/c" --name C --mode full >/dev/null 2>&1
+python3 - "$ENH_TMP/c" <<'PY'
+import json, sys, pathlib
+p = pathlib.Path(sys.argv[1]) / "docs/.doc-system.json"
+d = json.loads(p.read_text(encoding="utf-8"))
+d["version"] = "1.8.0"
+p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+PY
+rm -f "$ENH_TMP/c/docs/cicd/README.md" "$ENH_TMP/c/docs/config/README.md"
+OUT_VER="$(cd "$ENH_TMP/c" && python3 "$SKILL_PY/verify_doc_system.py" 2>&1 || true)"
+if printf '%s' "$OUT_VER" | grep -q '当前版本应有的文件'; then
+  ok "版本漂移时列出缺失文件清单"
+else
+  fail "版本落后只说了要迁移，没列缺哪些文件（用户无法行动）"
+fi
+
 # 8. 版本号抢占：注册表 + version-claim.sh 的行为契约
 #    这是多会话/多 Agent 并行时不抢同一个 tag 的唯一机制，最怕的是"看起来能用但仲裁失效"：
 #    并发下两人都占到同一个号，问题会一直到打 tag 才暴露。

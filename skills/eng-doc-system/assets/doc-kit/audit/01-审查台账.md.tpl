@@ -19,7 +19,7 @@
 
 ## 二、当前累积量（每次 S10 时更新）
 
-> 用 `audit-cycle.md` §4.2 的命令算；浅克隆仓库必须先 `git fetch --unshallow`，否则数字偏小且无警告。
+> 用 skill 的 `references/audit-cycle.md` §4.2 的命令算；浅克隆仓库必须先 `git fetch --unshallow`，否则数字偏小且无警告。
 
 | 指标 | 当前值 | 阈值 | 是否命中 |
 |------|--------|------|---------|
