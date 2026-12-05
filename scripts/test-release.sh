@@ -18,7 +18,8 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 pass=0
 fail=0
 chk() { if [ "$1" = "$2" ]; then echo "  ✓ $3"; pass=$((pass+1)); else echo "  ✗ $3（期望 $1，实际 $2）"; fail=$((fail+1)); fi; }
-has() { if grep -q "$1" "$2"; then echo "  ✓ $3"; pass=$((pass+1)); else echo "  ✗ $3"; fail=$((fail+1)); fi; }
+# 注意 `grep -q --`：断言文本可能以 `-m` 这类连字符开头，不加 -- 会被当成 grep 选项。
+has() { if grep -q -- "$1" "$2"; then echo "  ✓ $3"; pass=$((pass+1)); else echo "  ✗ $3"; fail=$((fail+1)); fi; }
 no_tag() { if git rev-parse -q --verify "refs/tags/$1" >/dev/null 2>&1; then echo "  ✗ $2"; fail=$((fail+1)); else echo "  ✓ $2"; pass=$((pass+1)); fi; }
 
 git init -q --bare "$T/remote.git"
@@ -108,6 +109,19 @@ case "$msg2" in
   "repo-v2.3.1: 只有冒号没有子项的条目：") echo "  ✓ 无子项时原样保留"; pass=$((pass+1)) ;;
   *) echo "  ✗ 无子项时异常（${msg2}）"; fail=$((fail+1)) ;;
 esac
+
+echo "== 12. 空参数是用法错误（rc=2），且不许动仓库 =="
+# 回归点：`-m ""` 以前被当成「没给消息」，静默回退到 CHANGELOG 推导
+# 并照常打 tag —— 用户以为指定了消息，实际打出的是别的文本。
+for spec in '""' '-m ""' '--at ""' '--remote ""' 'repo-v9.9.9 -m ""' 'repo-v9.9.9 --at ""' 'repo-v9.9.9 --remote ""' '" "'; do
+  eval "./scripts/release.sh $spec" >"$T/arg.log" 2>&1
+  chk 2 $? "exit 2：$spec"
+done
+# 末次用例是纯空白 tag，错误信息应定位到 tag 本身
+has "tag 名不能全是空白" "$T/arg.log" "错误定位到具体参数（不是仓库状态错误）"
+./scripts/release.sh repo-v9.9.9 -m "" >"$T/arg2.log" 2>&1 || true
+has "-m 需要一个非空消息" "$T/arg2.log" "空消息明确报错（不再静默回退到 CHANGELOG）"
+no_tag "repo-v9.9.9" "空参数没有留下 tag"
 
 echo ""
 echo "release 测试：$pass 通过，$fail 失败"

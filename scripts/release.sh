@@ -39,13 +39,13 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     -m|--message)
-      [ $# -ge 2 ] || err "-m 需要一个消息"
+      [ $# -ge 2 ] && [ -n "$2" ] || err "-m 需要一个非空消息"
       MSG="$2"; shift 2 ;;
     --at)
-      [ $# -ge 2 ] || err "--at 需要一个 git 引用"
+      [ $# -ge 2 ] && [ -n "$2" ] || err "--at 需要一个非空 git 引用"
       AT="$2"; shift 2 ;;
     --remote)
-      [ $# -ge 2 ] || err "--remote 需要一个远程名"
+      [ $# -ge 2 ] && [ -n "$2" ] || err "--remote 需要一个非空远程名"
       REMOTE="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --no-push) DO_PUSH=0; shift ;;
@@ -56,7 +56,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# 参数空值必须在**动仓库之前**拦下，退货用码 2（用法错误）而不是后面某处的 1。
+# 空 MSG 尤其危险：`-m ""` 此前会被当成「没给消息」，静默回退到从 CHANGELOG
+# 推导并继续打 tag——用户以为自己指定了消息，实际打出的是别的文本。
+case "$MSG" in ''|*[![:space:]]*) ;; *) err "-m 消息不能全是空白" ;; esac
+case "$AT" in ''|*[![:space:]]*) ;; *) err "--at 引用不能全是空白" ;; esac
+case "$REMOTE" in ''|*[![:space:]]*) ;; *) err "--remote 名称不能全是空白" ;; esac
+
 [ -n "$TAG" ] || { usage; exit 2; }
+case "$TAG" in ''|*[![:space:]]*) ;; *) err "tag 名不能全是空白" ;; esac
 printf '%s' "$TAG" | grep -Eq '^repo-v[0-9]+\.[0-9]+\.[0-9]+$' \
   || err "tag 名须形如 repo-vX.Y.Z（当前：${TAG}）"
 

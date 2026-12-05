@@ -639,6 +639,16 @@ def main() -> int:
     # 但一旦显式给 --ui no，就按非界面裁剪并写进台账，后续不再对它念叨视觉规范。
     args.ui = (args.ui or "yes") == "yes"
 
+    # 项目名防护：`--name ""` / `--name "  "` 此前静默通过，生成的文档标题、
+    # 台账里的项目名全是空的。显式给了就该是有效名字，不能和"未传"混为一谈
+    # （未传时 args.name is None，回退到目录名，这是合法的）。
+    if args.name is not None and not args.name.strip():
+        print(
+            "ERROR: --name 不能为空或全是空白；不指定时会用目标目录名作为项目名。",
+            file=sys.stderr,
+        )
+        return 2
+
     # 空路径防护：Path("") / Path(".") 都能 resolve 成当前目录，是合法目录，
     # 于是"目标存在"检查会放行，把骨架写进调用者的工作目录（实测真的发生过，
     # 一次测试把 16 个文件写进了仓库根）。这里必须先拦，且要拦得比 is_dir 早。
@@ -686,7 +696,7 @@ def main() -> int:
         print(f"ERROR: template kit missing: {KIT}", file=sys.stderr)
         return 2
 
-    name = args.name or target.name
+    name = args.name.strip() if args.name else target.name
     created, kept, skipped = [], [], []
 
     # --force 会全量重生成，把用户已填的内容换回模板。先算出「内容真的会变」的清单并备份，

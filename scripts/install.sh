@@ -13,6 +13,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$REPO_ROOT/skills"
 
 TARGET="all"
+TARGET_SEEN=0
 PROJECT=""
 
 while [ $# -gt 0 ]; do
@@ -22,12 +23,30 @@ while [ $# -gt 0 ]; do
       exit 0
       ;;
     --project)
-      [ $# -ge 2 ] || { echo "error: --project 需要一个路径" >&2; exit 2; }
+      [ $# -ge 2 ] || { echo "error: --project 需要一个非空路径" >&2; exit 2; }
+      case "$2" in
+        '') { echo "error: --project 需要一个非空路径" >&2; exit 2; } ;;
+        *[![:space:]]*) ;;
+        *) { echo "error: --project 路径不能全是空白" >&2; exit 2; } ;;
+      esac
       PROJECT="$2"; shift 2 ;;
+    -*) { echo "error: 未知参数 $1" >&2; exit 2; } ;;
     *)
-      TARGET="$1"; shift ;;
+      [ "$TARGET_SEEN" -eq 0 ] || { echo "error: 只能指定一个 skill 名" >&2; exit 2; }
+      TARGET="$1"; TARGET_SEEN=1; shift ;;
   esac
 done
+
+# 空参数必须在**动文件系统之前**拦下，退货用码 2（用法错误）。
+# `--project ""` 此前被当成「没给 --project」，静默装到全局 ~/.workbuddy/skills ——
+# 用户以为装进项目，实际污染了用户级目录，且 rc=0 看起来一切正常。
+# PROJECT 的空值是合法的「未传 --project」（装到用户级），显式空值已在解析阶段拦下，
+# 这里不能再按空值拒绝一次，否则正常安装会被误杀。
+case "$TARGET" in
+  '') { echo "error: skill 名不能为空" >&2; exit 2; } ;;
+  *[![:space:]]*) ;;
+  *) { echo "error: skill 名不能全是空白" >&2; exit 2; } ;;
+esac
 
 if [ -n "$PROJECT" ]; then
   # 允许目标项目尚未创建：自动建目录（方便给新项目预装 skill）
@@ -66,7 +85,9 @@ install_one() {
   local name="$1"
   local src="$SKILLS_DIR/$name"
   if [ ! -d "$src" ]; then
-    echo "error: skill 不存在: $name（可用: $(ls -1 "$SKILLS_DIR" 2>/dev/null | tr '\n' ' ')）" >&2
+    # 必须 ${name}：全角括号紧邻变量名时会被 bash 吞进标识符，set -u 下报
+    # unbound variable，真正的错误信息反而打不出来（实测 rc 从 2 变成 1）。
+    echo "error: skill 不存在: ${name}（可用: $(ls -1 "$SKILLS_DIR" 2>/dev/null | tr '\n' ' ')）" >&2
     exit 2
   fi
   if [ ! -f "$src/SKILL.md" ]; then

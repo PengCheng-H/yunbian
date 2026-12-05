@@ -72,6 +72,12 @@ jobs:
       - name: 打 tag 脚本回归（release.sh 幂等性）
         run: ./scripts/test-release.sh
 
+      # install.sh 的空参数此前会静默装错位置（--project "" 装到全局），
+      # 或连错误信息都打不出来（$name（ 触发 set -u unbound variable）。
+      # 测试全在临时 HOME 里跑，不碰 CI 用户真正的 ~/.workbuddy。
+      - name: 安装脚本回归（install.sh 参数防护）
+        run: ./scripts/test-install.sh
+
       - name: 端到端生成验证（full 模式）
         run: |
           set -euo pipefail

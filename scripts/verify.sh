@@ -526,6 +526,12 @@ PY
   else
     fail "CI 未调用 scripts/test-version-claim.sh"
   fi
+  if [ -x "$REPO_ROOT/scripts/test-install.sh" ] \
+     && grep -q 'test-install\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
+    ok "CI 调用安装脚本回归测试"
+  else
+    fail "CI 未调用 scripts/test-install.sh（install 参数防护会失去门禁）"
+  fi
 else
   warn "未找到 .github/workflows/verify.yml"
 fi

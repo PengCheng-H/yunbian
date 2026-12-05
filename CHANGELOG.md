@@ -2,6 +2,38 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.15] - 2026-12-06
+
+### 修复
+- **`eng-doc-system` 1.11.1 → 1.11.2：`init --name ""` 静默生成空标题**（细节见 skill 的 `CHANGELOG.md`）。显式空值返回 2，未传仍回退目录名，传入值首尾空白 strip。
+- **仓库侧 `install.sh` 两个缺陷**：
+  - ① **`--project ""` 静默装到全局**：`[ -n "$PROJECT" ]` 把空串当「没给」，装进 `~/.workbuddy/skills` 且 rc=0。用户以为装进项目，实际污染用户级目录。
+  - ② **`$name（` 触发 set -u unbound variable**：全角括号被吞进变量名，错误信息打不出来、rc 从 2 变 1。改 `${name}`。
+- **`release.sh -m ""`**（上一轮修复，同批收录）：空消息静默回退到 CHANGELOG 推导并照常打 tag 推送。现在 `-m`/`--at`/`--remote` 空值及纯空白一律 rc=2。
+
+### 共同教训：空值不等于「未传」
+三个脚本踩的是同一个坑——**把「显式给了空值」当成「没给」**，然后走了另一条看似正常的路径：
+
+| 脚本 | 空值 | 静默走了哪条路 | 后果 |
+|---|---|---|---|
+| `release.sh` | `-m ""` | 从 CHANGELOG 推导消息 | 打出的 tag 消息不是用户指定的，rc=0 |
+| `install.sh` | `--project ""` | 装到用户级目录 | 污染全局 skills，rc=0 |
+| `init_doc_system.py` | `--name ""` | 标题留空 | 生成的文档断尾，rc=0 |
+
+判据：区分「未传」（变量为 None/默认值）与「显式传空」（变量为空串），前者回退、后者拒绝。**用法错误必须在动仓库/文件系统之前返回 rc=2**，不能等到后面变成状态错误（rc=1）或干脆成功。
+
+### 一个反复踩的 shell 陷阱
+`case "$v" in ''|*[![:space:]]*) …` 里的 `''` 会把空串直接放行——想拒绝「空串 + 纯空白」必须把空串单独列成报错分支，不能和「含非空白字符」写在一个 `|` 里。本轮在 `install.sh` 上先写错、测试抓出来后修正。
+
+### 配套
+- 新增 `scripts/test-install.sh`（23 条断言，临时 HOME 隔离，不碰真实 `~/.workbuddy`）
+- `test-release.sh` 34 → 45 条；`verify.sh` 增加「CI 必须调用 test-install.sh」门禁
+- CI 新增「安装脚本回归」步骤
+- 同步 `AGENTS.md` / `README.md` 版本号（上次升 1.11.1 时漏更新，这次一并补上；**补 CI 断言防漂移**属于 P1，本批未做）
+
+### 回归基线
+`verify.sh` 0 错误 0 警告；`test-install.sh` 23/23；`test-release.sh` 45/45；`test-version-claim.sh` 全通过；完整 CI 序列本地 rc=0；四模式 full/lite × ui yes/no 均 rc=0、零悬空零断链。
+
 ## [repo-v1.1.14] - 2026-12-04
 
 ### 修复
