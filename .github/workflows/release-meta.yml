@@ -90,9 +90,16 @@ jobs:
 
           # 幂等的关键：已存在就只更新正文，不重复创建。
           # 与 release.sh 同一条哲学——重跑必须收敛，不能报 already exists 中断。
+          #
+          # ⚠ 已知能力限制（实测踩过）：tag 触发时 checkout 到的是 **tag 指向的提交**，
+          # 所以事后改 CHANGELOG 再重跑本 workflow，读到的仍是旧内容。
+          # 要同步已发布 tag 的 Release 正文，得从 main 取文案：
+          #   git show origin/main:CHANGELOG.md 或直接 gh release edit --notes-file。
+          # 这里不自动去 main 取——那会让 Release 正文与 tag 快照脱钩，
+          # 等于用「最新文档」覆盖「该版本的记录」。宁可留一条明确的手工路径。
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes-file /tmp/notes.md
-            echo "已更新既有 Release：$TAG"
+            echo "已更新既有 Release：$TAG（注意：正文取自 tag 快照，非 main 最新）"
           else
             gh release create "$TAG" \
               --title "$TAG" \

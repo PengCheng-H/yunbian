@@ -107,6 +107,7 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 9. **CHANGELOG 条目必须在打 tag 前写好**，它不只是给人看的记录：tag 消息、Release 正文都从它派生。标题写成 `## [repo-vX.Y.Z] - YYYY-MM-DD`（缺方括号或破折号会让派生逻辑静默取空），条目倒序，每节至少一条 `- `。校验：`python3 scripts/verify-changelog.py`。
    - 故意不打 tag 的条目（历史特例如 `v1.1.7/8/9`）必须在正文用引用行 `> 本条未单独打 tag…` 申明去向，否则校验报错——「忘了打」和「故意不打」不能都叫沉默。
    - 推 tag 后 `release-meta.yml` 会自动建 Release，**不必也不应手工建**；要改正文就改 CHANGELOG 再重跑 workflow，它幂等更新。
+   - **但它读的是「tag 指向的提交」，不是 main 最新**。已发布的 tag 事后补改 CHANGELOG，重跑 workflow 不会生效（实测踩过）。同步正文得走手工：`gh release edit repo-vX.Y.Z --notes-file <(取自当前 CHANGELOG 的同章节)`。所以**条目要在打 tag 之前就写对**——发布后再改记录，本身也是失真。
 
 > **本仓库自己的 tag 也要先占号。** 上面第 6 步的顺序是「先看 `repo-v*` 已被谁占了 → 定号 → 再提交」，而不是写完再挑一个没人用的号：并行会话下后者必然撞车。看当前占用：
 >
