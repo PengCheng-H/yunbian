@@ -2,6 +2,24 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.23] - 2026-12-06
+
+- 修正 `--host codex` 静默失效（Codex 只读 `.agents/skills`）；新增 `--host trae` 与通用路径 `--host agents`；新增 `docs/跨工具适配矩阵.md`。
+- **修一个静默失效的真 bug**：`--host codex` 此前指向 `.codex/skills`，而 Codex 只扫描 `.agents/skills`——装进去不生效，且没有任何报错。
+
+- **`install.sh` 修正 codex 落点**：用户级 `~/.codex/skills` → `~/.agents/skills`，项目级 `.codex/skills` → `.agents/skills`。依据是 Codex 官方文档列出的全部发现路径：`$CWD/.agents/skills`、`$CWD/../.agents/skills`、`$REPO_ROOT/.agents/skills`、`$HOME/.agents/skills`、`/etc/codex/skills`——**其中没有 `.codex/skills`**。早先按目录名"看起来对称"做了映射，属于想当然。
+- **新增 `--host trae`**：项目级 `.trae/skills`、用户级 `~/.trae/skills`（Trae CN 国内版为 `~/.trae-cn/skills`）。此前声明支持 Trae 但脚本没有对应宿主。宿主数 7 → 8。
+- **新增 `--host agents` 通用共享路径**：`.agents/skills` 被 Codex、Cursor、Gemini CLI、GitHub Copilot **四家官方文档同时**列为发现路径（Cursor 更把它当作两个界面唯一共读目录，Gemini CLI 明确 `.agents/skills` 在同层级优先于 `.gemini/skills`）。装一份即服务四家。`agents` **不放进 `--host all`**——`all` 已通过 `codex` 覆盖同一目录，再列一次会重复装同一路径两遍。
+- **新增 `docs/跨工具适配矩阵.md`**：把"支持 N 家宿主"从声明变成逐项可查证。含三层区分（标准本体 / 发现路径 / 本仓库工具链）、逐宿主项目级与用户级路径、各家特有的静默失效坑、`AGENTS.md` 支持差异（"支持"≠"默认读"，Claude Code 有 `CLAUDE.md` 就跳过、Gemini CLI 默认行为随版本变）、体积红线、以及**每条结论的官方来源**。
+- **区分验证状态，不把查证说成实测**：矩阵给每条标 `✅实测`（本机跑过、有断言覆盖）或 `📄文档`（仅依据官方文档）。落点正确性已实测；"客户端确实加载并触发"未逐家装真实 IDE 验证，矩阵明写这一点而非含糊带过。
+- **修正 README 的错误表述**：原文"Cursor 不读 `SKILL.md`，它读 `.cursor/rules/*.mdc`"**是错的**——Cursor 自 2.4 起原生支持 `SKILL.md`，`--host cursor` 走 skills 通道无需转换。改为"两套机制并存"对照表：skills 按需加载用于多步流程，rules 常驻用于短约束。`--format cursor` 降级为"想当常驻规则时的补充选项"，不再暗示它是唯一通道。
+- **`verify.sh` 新增三道一致性门禁**：① 矩阵提到的每个 `--host` 值都必须被 `install.sh` 认识（防止文档列了不存在的宿主）；② `codex` 落点必须是 `.agents/skills`（**反向断言**，防止以后有人凭"看起来对称"改回 `.codex`）；③ 矩阵必须标注验证状态（防止只说"支持"、不说验到什么程度）。
+- **`AGENTS.md` 新增第 7 步纪律**：改动任何宿主落点必须同步三处——`install.sh` 的 `dest_root()`、`test-install.sh` 的落点断言、矩阵对照表。三处不一致等于自造双真源，而**装错目录是静默失效**。
+- **回归从 63 项扩到 73 项**：新增 codex 落 `.agents` 且不建 `.codex`、trae 落点、`--host agents` 记 `host=agents`、`--host all` 不再产生 `.codex/skills` 等断言。
+- **反向验证（确认断言不是恒真）**：故意把 codex 改回 `.codex` → `test-install.sh` 同时红 5 条、`verify.sh` 红 1 条（"codex 落点不是 .agents/skills"）；改回后立即恢复全绿。
+- **验证**：`verify.sh` 0 错误 0 警告；六套回归 73+49+45+19+版本抢占+端口全过。
+- **未做**：未在 8 家真实客户端里逐个确认"新开会话后 skill 被列出并触发"——那需要逐家装 IDE 并取证，矩阵已如实标注为未实测。
+
 ## [repo-v1.1.22] - 2026-12-06
 
 - Cursor 也能用了：`./scripts/portable.sh all --format cursor` 导出 `.cursor/rules/*.mdc`。

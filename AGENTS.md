@@ -98,7 +98,8 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter **`metadata.version`**（不要写顶层 `version`，也不要两处都写——双真源必漂移）。
 5. 改完 skill 内容要跑 `./scripts/install.sh <name>` 更新本机副本，否则 agent 仍加载旧副本。
 6. 若改了 `references/` 或 `SKILL.md` 正文，跑 `./scripts/portable.sh <name>` 确认单文件导出仍成文（标题层级、附录、未内联清单）；动到会被 Cursor 使用的 skill 时，再加跑 `--format cursor` 确认 `.mdc` frontmatter 可解析且无单条超 500 行。
-7. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
+7. **改动任何宿主的落点路径时，必须同步三处**：`install.sh` 的 `dest_root()`、`test-install.sh` 的落点断言、`docs/跨工具适配矩阵.md` 的对照表。三处不一致等于自造双真源——矩阵说一套、脚本做一套，而**装错目录是静默失效**（无报错、看起来一切正常）。加新宿主时同样三处一起改。
+8. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
 
 > **本仓库自己的 tag 也要先占号。** 上面第 6 步的顺序是「先看 `repo-v*` 已被谁占了 → 定号 → 再提交」，而不是写完再挑一个没人用的号：并行会话下后者必然撞车。看当前占用：
 >
@@ -157,6 +158,7 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 人怎么装、怎么用 | `docs/使用指南-人.md` |
 | AI 怎么加载、怎么触发 | `docs/使用指南-AI.md` |
 | 怎么新增 skill | `docs/新增-skill-规范.md` |
+| 能不能装到某家 AI 上、路径在哪 | `docs/跨工具适配矩阵.md`（逐宿主路径 / 坑 / 验证状态 / 官方来源） |
 | 想贡献 / 提 Issue | `CONTRIBUTING.md` + `.github/ISSUE_TEMPLATE/` + `.github/PULL_REQUEST_TEMPLATE.md` |
 | 下一步做什么 / 候选 skill | `ROADMAP.md`（P0–P3 优先级，欢迎投票认领） |
 | 报告漏洞 | `SECURITY.md`（走私有渠道，不开公开 Issue） |

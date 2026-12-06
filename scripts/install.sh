@@ -8,7 +8,7 @@
 #   ./scripts/install.sh <skill-name|all> --host all --project <路径>  # 一次装到全部宿主
 #   ./scripts/install.sh --list-hosts                           # 列出支持的宿主与落点
 #
-# 宿主：workbuddy（默认，向后兼容）| claude | codex | cursor | gemini | copilot | windsurf | all
+# 宿主：workbuddy（默认，向后兼容）| claude | codex | cursor | gemini | copilot | windsurf | trae | agents | all
 #
 # 行为：覆盖目标 skill 目录内同名文件（--delete 清掉已删除的旧模板），不碰其他 skill。
 # 元数据：装完在目标目录写 .install.json（来源仓库/commit/版本/时间），供 skill_selfcheck.sh 比对。
@@ -26,11 +26,14 @@ HOST_SEEN=0
 # 支持的宿主。`all` 不在此列：它是展开成下面全部宿主的语法糖。
 # 目录路径按各家官方文档取舍：项目级优先用该工具自己的约定目录，
 # 没有项目级约定的（copilot/windsurf）退化为其默认 rules 目录所在的父级。
-ALL_HOSTS="workbuddy claude codex cursor gemini copilot windsurf"
+#
+# `.agents/skills`（宿主名 agents）是多方共享的通用路径，Codex / Cursor /
+# Gemini CLI / GitHub Copilot 官方都读它。详见 docs/跨工具适配矩阵.md。
+ALL_HOSTS="workbuddy claude codex cursor gemini copilot windsurf trae"
 
 host_ok() {
   case "$1" in
-    workbuddy|claude|codex|cursor|gemini|copilot|windsurf|all) return 0 ;;
+    workbuddy|claude|codex|cursor|gemini|copilot|windsurf|trae|agents|all) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -43,7 +46,14 @@ dest_root() {
   case "$host" in
     workbuddy) printf '%s/.workbuddy/skills\n' "$base" ;;
     claude)    printf '%s/.claude/skills\n' "$base" ;;
-    codex)     printf '%s/.codex/skills\n' "$base" ;;
+    # Codex 官方只扫描 .agents/skills（仓库 $CWD / 上级 / 仓库根三级）与
+    # ~/.agents/skills（用户级）、/etc/codex/skills（管理员级）。
+    # 它**不读** `.codex/skills`——早先版本按目录名想当然映射到那里，
+    # 结果 skill 装进去不生效且无任何报错。此处已改正。
+    codex)     printf '%s/.agents/skills\n' "$base" ;;
+    # 通用共享路径：Codex / Cursor / Gemini CLI / Copilot 都读。
+    # 只装一份即可服务四家，避免 --host all 铺 4 份重复副本。
+    agents)    printf '%s/.agents/skills\n' "$base" ;;
     cursor)    printf '%s/.cursor/skills\n' "$base" ;;
     gemini)    printf '%s/.gemini/skills\n' "$base" ;;
     # GitHub Copilot 项目级读 .github/skills，用户级读 ~/.copilot/skills
@@ -54,6 +64,9 @@ dest_root() {
     windsurf)
       if [ -n "$proj" ]; then printf '%s/.windsurf/skills\n' "$proj"
       else printf '%s/.codeium/windsurf/skills\n' "${HOME}"; fi ;;
+    # Trae 项目级读 .trae/skills；用户级 macOS/Linux 为 ~/.trae/skills。
+    # Trae CN（国内版）用户级是 ~/.trae-cn/skills，需要时用 --project 或手动改。
+    trae)      printf '%s/.trae/skills\n' "$base" ;;
   esac
 }
 
@@ -64,6 +77,11 @@ list_hosts() {
     printf '  %-10s 项目级 %s\n' "" "$(dest_root "$h" "<项目>")"
   done
   printf '  %-10s 装到以上全部宿主\n' "all"
+  printf '\n'
+  printf '  %-10s 用户级 %s\n' "agents" "$(dest_root agents "")"
+  printf '  %-10s 项目级 %s\n' "" "$(dest_root agents "<项目>")"
+  printf '  %-10s 通用共享路径（不在 all 内）：Codex / Cursor / Gemini CLI / Copilot 都读。\n' ""
+  printf '  %-10s 只装一份即服务这四家；codex 已指向同一目录，另装 agents 会重复。\n' ""
 }
 
 while [ $# -gt 0 ]; do
@@ -209,7 +227,9 @@ fi
 
 echo ""
 if [ "$HOST" = "all" ]; then
-  echo "提示：已装到全部宿主。各家识别时机不同（多数需新开会话），Claude Code 可用 /skills 确认。"
+  echo "提示：已装到全部宿主。各家识别时机不同（多数需新开会话，Claude Code / Gemini CLI 可用 /skills 确认）。"
+  echo "      其中 .agents/skills 一份同时服务 Codex / Cursor / Gemini CLI / Copilot；"
+  echo "      若只想装这一份共享副本，用 --host agents。"
 else
   echo "提示：新装的 skill 可能需要新开一个会话才会被 AI 助手识别。"
 fi

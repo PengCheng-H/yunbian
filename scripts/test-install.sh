@@ -73,13 +73,29 @@ absent "$HOME/.workbuddy/skills" "--help / --list-hosts 不产生任何安装"
 
 echo "== 6. --host 映射到各宿主目录 =="
 use_home h6
-for hp in claude:.claude codex:.codex cursor:.cursor gemini:.gemini copilot:.copilot windsurf:.codeium/windsurf; do
+for hp in claude:.claude codex:.agents cursor:.cursor gemini:.gemini copilot:.copilot windsurf:.codeium/windsurf trae:.trae; do
   h="${hp%%:*}"; p="${hp#*:}"
   bash "$SRC/scripts/install.sh" code-review --host "$h" >"$T/h-$h.log" 2>&1
   chk 0 $? "--host $h rc=0"
   exists "$HOME/$p/skills/code-review/SKILL.md" "$h 落到 ~/$p/skills"
 done
 absent "$HOME/.workbuddy/skills/code-review" "--host 指定宿主时不污染 .workbuddy"
+
+echo "== 6b. codex 必须落 .agents/skills，不得再写 .codex/skills =="
+# 依据：Codex 官方文档的发现路径只有 $CWD/.agents/skills、$CWD/../.agents/skills、
+# $REPO_ROOT/.agents/skills、$HOME/.agents/skills、/etc/codex/skills。它**不读**
+# `.codex/skills`。早先按目录名想当然映射到那里，装进去不生效且静默无报错。
+# 这条是反向断言：防止以后有人凭"看起来对称"把 codex 改回 .codex。
+use_home h6b
+bash "$SRC/scripts/install.sh" code-review --host codex >"$T/h6b.log" 2>&1; chk 0 $? "--host codex rc=0"
+exists "$HOME/.agents/skills/code-review/SKILL.md" "codex 落 ~/.agents/skills"
+absent "$HOME/.codex/skills" "codex 不再创建 ~/.codex/skills"
+
+echo "== 6c. --host agents 与 codex 同落点（共享路径）=="
+use_home h6c
+bash "$SRC/scripts/install.sh" code-review --host agents >"$T/h6c.log" 2>&1; chk 0 $? "--host agents rc=0"
+exists "$HOME/.agents/skills/code-review/SKILL.md" "agents 落 ~/.agents/skills"
+has '\[host=agents\]' "$T/h6c.log" ".install.json 记 host=agents（不是 codex）"
 
 echo "== 7. 未知/空 --host 必须在动文件系统前拒绝 =="
 use_home h7
@@ -101,9 +117,11 @@ echo "== 9. --host all 一次装全部宿主 =="
 use_home h9
 bash "$SRC/scripts/install.sh" release-ops --host all --project "$T/proj3" >"$T/h-all.log" 2>&1
 chk 0 $? "--host all rc=0"
-for p in .workbuddy .claude .codex .cursor .gemini .github .windsurf; do
+# codex 与 agents 项目级是同一目录（.agents/skills），故这里只出现一次
+for p in .workbuddy .claude .agents .cursor .gemini .github .windsurf .trae; do
   exists "$T/proj3/$p/skills/release-ops/SKILL.md" "all 覆盖 $p"
 done
+absent "$T/proj3/.codex/skills" "all 不产生 .codex/skills（Codex 不读该路径）"
 has '\[host=' "$T/h-all.log" "输出标明宿主"
 
 echo "== 10. .install.json 记录宿主，且不把 __pycache__ 装进副本 =="

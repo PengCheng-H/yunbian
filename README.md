@@ -35,11 +35,15 @@ skill 本体遵循 [Agent Skills 开放标准](https://agentskills.io)，装到�
 
 # 装到其他助手（用户级）
 ./scripts/install.sh eng-doc-system --host claude     # Claude Code  ~/.claude/skills
-./scripts/install.sh eng-doc-system --host codex      # Codex CLI    ~/.codex/skills
+./scripts/install.sh eng-doc-system --host codex      # Codex CLI    ~/.agents/skills
 ./scripts/install.sh eng-doc-system --host cursor     # Cursor       ~/.cursor/skills
 ./scripts/install.sh eng-doc-system --host gemini     # Gemini CLI   ~/.gemini/skills
 ./scripts/install.sh eng-doc-system --host copilot    # Copilot      ~/.copilot/skills
 ./scripts/install.sh eng-doc-system --host windsurf   # Windsurf     ~/.codeium/windsurf/skills
+./scripts/install.sh eng-doc-system --host trae       # Trae         ~/.trae/skills
+
+# 只装一份，同时服务 Codex / Cursor / Gemini CLI / Copilot
+./scripts/install.sh eng-doc-system --host agents     # 通用共享路径 ~/.agents/skills
 
 # 一次装到全部宿主
 ./scripts/install.sh all --host all                    # 用户级
@@ -50,6 +54,8 @@ skill 本体遵循 [Agent Skills 开放标准](https://agentskills.io)，装到�
 
 ./scripts/install.sh --list-hosts                       # 查看全部落点
 ```
+
+> **`.agents/skills` 是通用路径。** Codex、Cursor、Gemini CLI、GitHub Copilot 的官方文档都明确读它，所以 `--host agents` 装一份即可服务四家。它**不在 `--host all` 里**——`all` 已通过 `codex` 覆盖同一目录，再列一次会重复装同一路径两遍。**逐家路径、各自的坑与验证状态见 [docs/跨工具适配矩阵.md](./docs/跨工具适配矩阵.md)**。
 
 安装后位置（用户级）：
 - WorkBuddy：`~/.workbuddy/skills/eng-doc-system/`
@@ -80,9 +86,18 @@ Windsurf 的 `.windsurfrules`、GitHub Copilot 的 `copilot-instructions.md` 这
 
 体积是这个方案的硬约束：`code-review` 摊平约 5,000 token，`release-ops` 约 5,200，而 `eng-doc-system` 约 **43,000**——后者不适合常驻式宿主，应装到支持按需加载的宿主（Claude Code / Codex / Gemini / 本仓库默认的 WorkBuddy）。常驻式与按需加载不可兼得，这是取舍不是 bug。
 
-#### Cursor：导出 `.mdc` 规则目录
+#### Cursor：两套机制并存，别选错
 
-Cursor 不读 `SKILL.md`，它读 `.cursor/rules/*.mdc`（Markdown + frontmatter）。直接复制 `.md` 进去会**被静默忽略**，没有任何报错——这是最常见的失效原因。用 `--format cursor` 导出成正确的形态：
+Cursor 有**两条**独立通道，用途不同，不是替代关系：
+
+| 通道 | 位置 | 加载方式 | 适合 |
+|---|---|---|---|
+| **skills**（推荐） | `.cursor/skills/`、`.agents/skills/` | 按需加载（Agent 判断或 `/技能名` 显式调用） | 多步流程、带 `references/` 的方法论 |
+| **rules** | `.cursor/rules/*.mdc` | 常驻注入，按 frontmatter 决定触发 | 短约束、风格规则 |
+
+**本仓库的 skill 装 `--host cursor` 就是走 skills 通道**，Cursor 自 2.4 起原生读 `SKILL.md`，无需任何转换。`--format cursor` 是给"想把它当 rules 常驻"的场景准备的补充选项。
+
+导出 `.mdc` 规则目录时：往 `.cursor/rules/` 放普通 `.md` 会**被静默忽略**（没有 frontmatter 承载 `description`/`globs`/`alwaysApply`，无任何报错）——这是最常见的失效原因。
 
 ```bash
 ./scripts/portable.sh all --format cursor                        # → portable-out/cursor/
@@ -156,7 +171,8 @@ yunbian/                          # 仓库根（本项目）
 ├── docs/
 │   ├── 使用指南-人.md             # 详细：安装、初始化、日常使用、升级、排错
 │   ├── 使用指南-AI.md             # AI 加载与执行规范、触发条件、边界
-│   └── 新增-skill-规范.md         # 多 skill 扩展：目录结构、命名、验收
+│   ├── 新增-skill-规范.md         # 多 skill 扩展：目录结构、命名、验收
+│   └── 跨工具适配矩阵.md           # 逐宿主路径/坑/验证状态，含来源（判断"能否装到我的 AI"看这里）
 ├── skills/
 │   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
 ├── scripts/
@@ -288,6 +304,7 @@ S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 | 第一次用 | [docs/使用指南-人.md](./docs/使用指南-人.md) |
 | AI 助手 | [AGENTS.md](./AGENTS.md) + [docs/使用指南-AI.md](./docs/使用指南-AI.md) |
 | 想加新 skill | [docs/新增-skill-规范.md](./docs/新增-skill-规范.md) |
+| 想知道能不能装到我的 AI 上 | [docs/跨工具适配矩阵.md](./docs/跨工具适配矩阵.md)（逐家路径 / 坑 / 验证状态） |
 | 想贡献 | [CONTRIBUTING.md](./CONTRIBUTING.md) · [ROADMAP.md](./ROADMAP.md) · [行为准则](./CODE_OF_CONDUCT.md) · [路线图讨论](https://github.com/PengCheng-H/yunbian/issues/1) |
 | 报告漏洞 | [SECURITY.md](./SECURITY.md)（私有渠道，勿开公开 Issue） |
 | verify 红灯怎么查 | [troubleshooting.md](./skills/eng-doc-system/references/troubleshooting.md) |

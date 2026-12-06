@@ -602,6 +602,40 @@ PY
   else
     fail "CI 未调用 scripts/test-portable.sh（导出结构的守信检查会失去门禁）"
   fi
+
+  # 宿主落点三处一致：install.sh 的 dest_root() / 矩阵文档 / 测试断言。
+  # 不一致等于自造双真源，而装错目录是**静默失效**——无报错、看起来一切正常。
+  # 这里只做「矩阵里出现的每个宿主，install.sh 都知道」与「codex 不得指回 .codex」
+  # 两项低成本核对；完整落点正确性由 test-install.sh 的 exists/absent 断言负责。
+  matrix="$REPO_ROOT/docs/跨工具适配矩阵.md"
+  if [ -f "$matrix" ]; then
+    host_missing=""
+    for h in $(sed -n 's/.*`--host \([a-z]*\)`.*/\1/p' "$matrix" | sort -u); do
+      case "$h" in
+        workbuddy|claude|codex|cursor|gemini|copilot|windsurf|trae|agents|all) ;;
+        *) host_missing="$host_missing $h" ;;
+      esac
+    done
+    if [ -z "$host_missing" ]; then
+      ok "矩阵提到的 --host 值 install.sh 均支持"
+    else
+      fail "矩阵提到 install.sh 不认识的宿主:$host_missing"
+    fi
+    # 反向：codex 必须落 .agents/skills（Codex 官方只扫描该路径）
+    if grep -q 'codex)     printf .%s/.agents/skills' "$REPO_ROOT/scripts/install.sh"; then
+      ok "codex 落点指向 .agents/skills（Codex 官方发现路径）"
+    else
+      fail "codex 落点不是 .agents/skills——Codex 不读 .codex/skills，装进去会静默失效"
+    fi
+    # 矩阵必须自报验证状态，不许只有"支持"没有"验到什么程度"
+    if grep -q '验证状态' "$matrix"; then
+      ok "矩阵标注了验证状态（区分已实测/仅文档查证）"
+    else
+      fail "矩阵未标注验证状态（会把仅查证的结论说成已验证）"
+    fi
+  else
+    warn "未找到 docs/跨工具适配矩阵.md（跨工具落点失去文档侧核对）"
+  fi
 else
   warn "未找到 .github/workflows/verify.yml"
 fi
