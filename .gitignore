@@ -6,3 +6,5 @@ __pycache__/
 venv/
 node_modules/
 *.log
+# portable.sh 的默认输出目录：派生产物，不入库
+portable-out/
