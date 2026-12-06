@@ -124,7 +124,9 @@ for d in "$SKILLS_DIR"/*/; do
   file_ver="$(tr -d '[:space:]' < "$d/VERSION" 2>/dev/null || true)"
   [ -n "$file_ver" ] || continue
 
-  for nav in "$REPO_ROOT/AGENTS.md" "$REPO_ROOT/README.md"; do
+  # README.en.md 也写了 skill 版本，必须一并纳入——否则升版时英文摘要静默漂移，
+  # 而这正是本仓库反复强调的「双真源」失效模式（无报错、看起来一切正常）。
+  for nav in "$REPO_ROOT/AGENTS.md" "$REPO_ROOT/README.md" "$REPO_ROOT/README.en.md"; do
     [ -f "$nav" ] || continue
     # AGENTS.md：`当前：`eng-doc-system` 1.11.2（...）`
     # README.md：`| [eng-doc-system](...) | 1.11.2 | ...`

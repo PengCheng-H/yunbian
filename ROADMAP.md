@@ -63,8 +63,8 @@
 - [x] 补 LICENSE / CONTRIBUTING / CODE_OF_CONDUCT / SECURITY
 - [x] 批量把历史 tag 转成 GitHub Release
 - [x] 建 Issue / PR 模板与标签体系
-- [ ] `yunbian-demo` 示例产物仓库（一眼看懂生成效果）
-- [ ] 英文 README 摘要（国际传播）
+- [x] `yunbian-demo` 示例产物仓库（一眼看懂生成效果）
+- [x] 英文 README 摘要（国际传播）—— `README.en.md`，只作摘要，细节以中文版为准
 - [ ] README "30 秒理解"段与能力对照表
 - [ ] CHANGELOG 机器可读校验纳入 CI
 

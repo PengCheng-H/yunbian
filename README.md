@@ -7,6 +7,8 @@
 > 古人以芸香草置书中辟蠹，故称书卷为「芸编」。
 > 此库收卷：可复用的技艺、法度与工具。
 
+**中文（本页，完整版）** · [English summary](./README.en.md) — 英文摘要只覆盖「是什么 / 装到哪 / 哪些宿主真的可用」，细节以本页为准。
+
 存放与维护可复用 AI Skill 的仓库。每个 skill 是一份**可被 AI 编程助手按需加载的能力包**：一套方法论 + 可复制模板 + 可执行脚本。
 
 > **想直接看生成效果？** 移步 [yunbian-demo](https://github.com/PengCheng-H/yunbian-demo)——用 `eng-doc-system` 真实生成的完整 `docs/`（16 类文档 + 工序地图 + 门禁 + S10-R 周期审查 + 在线站点骨架），70 个文件一眼看懂。
@@ -160,7 +162,8 @@ cd /path/to/your-project
 
 ```
 yunbian/                          # 仓库根（本项目）
-├── README.md                     # 本文件：总览与快速上手
+├── README.md                     # 本文件：总览与快速上手（中文完整版）
+├── README.en.md                  # 英文摘要：定位、安装、宿主可用性（细节仍以中文版为准）
 ├── AGENTS.md                     # 给 AI：在本仓库工作 / 新增 skill 的规范
 ├── CHANGELOG.md                  # 仓库级变更记录（tag↔版本唯一真源）
 ├── LICENSE                       # MIT 许可证
@@ -306,6 +309,7 @@ S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 | AI 助手 | [AGENTS.md](./AGENTS.md) + [docs/使用指南-AI.md](./docs/使用指南-AI.md) |
 | 想加新 skill | [docs/新增-skill-规范.md](./docs/新增-skill-规范.md) |
 | 想知道能不能装到我的 AI 上 | [docs/跨工具适配矩阵.md](./docs/跨工具适配矩阵.md)（逐家路径 / 坑 / 验证状态） |
+| 只想看英文 | [README.en.md](./README.en.md)（英文摘要：定位 / 安装 / 宿主可用性） |
 | 想看实测证据、谁验到什么程度 | [docs/8家实测清单.md](./docs/8家实测清单.md)（哪家做到客户端自证、哪家只验落点） |
 | 想贡献 | [CONTRIBUTING.md](./CONTRIBUTING.md) · [ROADMAP.md](./ROADMAP.md) · [行为准则](./CODE_OF_CONDUCT.md) · [路线图讨论](https://github.com/PengCheng-H/yunbian/issues/1) |
 | 报告漏洞 | [SECURITY.md](./SECURITY.md)（私有渠道，勿开公开 Issue） |
