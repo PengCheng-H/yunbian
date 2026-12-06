@@ -9,6 +9,8 @@
 
 存放与维护可复用 AI Skill 的仓库。每个 skill 是一份**可被 AI 编程助手按需加载的能力包**：一套方法论 + 可复制模板 + 可执行脚本。
 
+> **想直接看生成效果？** 移步 [yunbian-demo](https://github.com/PengCheng-H/yunbian-demo)——用 `eng-doc-system` 真实生成的完整 `docs/`（16 类文档 + 工序地图 + 门禁 + S10-R 周期审查 + 在线站点骨架），70 个文件一眼看懂。
+
 当前收录：
 
 | Skill | 版本 | 一句话 | 适用 |
@@ -234,7 +236,7 @@ S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 | 第一次用 | [docs/使用指南-人.md](./docs/使用指南-人.md) |
 | AI 助手 | [AGENTS.md](./AGENTS.md) + [docs/使用指南-AI.md](./docs/使用指南-AI.md) |
 | 想加新 skill | [docs/新增-skill-规范.md](./docs/新增-skill-规范.md) |
-| 想贡献 | [CONTRIBUTING.md](./CONTRIBUTING.md) · [ROADMAP.md](./ROADMAP.md) · [行为准则](./CODE_OF_CONDUCT.md) |
+| 想贡献 | [CONTRIBUTING.md](./CONTRIBUTING.md) · [ROADMAP.md](./ROADMAP.md) · [行为准则](./CODE_OF_CONDUCT.md) · [路线图讨论](https://github.com/PengCheng-H/yunbian/issues/1) |
 | 报告漏洞 | [SECURITY.md](./SECURITY.md)（私有渠道，勿开公开 Issue） |
 | verify 红灯怎么查 | [troubleshooting.md](./skills/eng-doc-system/references/troubleshooting.md) |
 | 看变更 / tag↔版本 | [CHANGELOG.md](./CHANGELOG.md) |

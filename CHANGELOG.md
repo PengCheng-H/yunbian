@@ -12,6 +12,15 @@
 - **推广门面**：补 `LICENSE`(MIT)、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、`ROADMAP.md`、三类 Issue 模板与 PR 模板；修正 README 的"15 类文档/版本中心重复"为 16 类，README 与 AGENTS.md 完成三 skill 导航与版本标注。
 - **验证**：`verify.sh` 0 错误 0 警告；三套回归 45+23+19 全过；端到端 init+verify 0 错误、0 孤儿、docsite 三文件生成正常；新增脚本均通过 bash -n。
 
+## [repo-v1.1.20] - 2026-12-06
+
+GitHub 推广阶段一落地（承接 repo-v1.1.19 规划，纯仓库/文档改动，skill 版本不动）。
+
+- 仓库元数据：description / 10 个 topics / issues + discussions 全部配置生效。
+- 19 个历史 tag 全部转成 GitHub Release（`--notes-from-tag`，发布历史可见）；标签体系、3 类 Issue 模板与 PR 模板就位。
+- Roadmap issue [#1](https://github.com/PengCheng-H/yunbian/issues/1) 发布，开放社区投票与认领。
+- 示例资产 [yunbian-demo](https://github.com/PengCheng-H/yunbian-demo) 上线：用 `eng-doc-system 1.12.0` 真实生成的 70 文件完整骨架；主 README 顶部挂 demo 链接、文档导航补 roadmap issue 入口。
+
 ## [repo-v1.1.18] - 2026-12-06
 
 - **新增 `scripts/push-main.sh`**：发版后补推 main 分支。release.sh 只推 tag、不推分支，repo-v1.1.17 发版后 origin/main 落后一个提交，靠手工补推。本脚本幂等、绝不 force push、远端领先或分叉时报错不推、推完校验远端指向本地 HEAD，支持 `--dry-run` / `--remote` / `--branch`。
