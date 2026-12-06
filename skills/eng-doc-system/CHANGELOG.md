@@ -4,6 +4,14 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [1.12.1] - 2026-12-06
+
+**兼容 Agent Skills 开放标准（跨工具可移植）。**
+
+- **frontmatter 版本字段迁到 `metadata.version`**：标准只定义 `name` / `description` 两个必填项，`version` 与 `agent_created` 属扩展字段，放 `metadata` 下宿主会原样保留，写顶层可能被严格校验器判为非法。`scripts/verify.sh` 同步支持两种读法（顶层优先回落 `metadata`），老副本不受影响。
+- **verify.sh 新增两条标准合规检查**：`name` 必须 kebab-case 且 ≤64 字符；`description` 不得超 1024 字符。超限会被宿主截断，触发精度下降却不报错——属于"看起来正常但实效衰减"的隐形故障。
+- 规范文档 `docs/新增-skill-规范.md` 的 frontmatter 模板与硬要求同步改写，并明确**禁止同时写顶层与 metadata 两处版本**（双真源必然漂移）。
+
 ## [1.12.0] - 2026-12-06
 
 ### 新增：在线阅读站点骨架与故障排查手册

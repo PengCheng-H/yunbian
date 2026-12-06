@@ -81,8 +81,17 @@ jobs:
       # install.sh 的空参数此前会静默装错位置（--project "" 装到全局），
       # 或连错误信息都打不出来（$name（ 触发 set -u unbound variable）。
       # 测试全在临时 HOME 里跑，不碰 CI 用户真正的 ~/.workbuddy。
-      - name: 安装脚本回归（install.sh 参数防护）
+      # 1.13.0 起增加 --host（claude/codex/cursor/gemini/copilot/windsurf/all）：
+      # 装错宿主目录等于"装了但用不上"，且不报任何错，所以映射表必须被钉住。
+      - name: 安装脚本回归（install.sh 参数防护 + 多宿主映射）
         run: ./scripts/test-install.sh
+
+      # portable.sh 把 skill 摊平成单文件，供不支持目录结构的宿主使用
+      # （Windsurf .windsurfrules / Copilot instructions）。
+      # 它的两个失信点必须钉住：① references 内联后标题不降级 → 层次被压平；
+      # ② 未内联的 assets/scripts 不明写 → 用户拿去用才发现模板缺失。
+      - name: 单文件导出回归（portable.sh）
+        run: ./scripts/test-portable.sh
 
       - name: 端到端生成验证（full 模式）
         run: |

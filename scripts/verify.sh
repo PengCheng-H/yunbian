@@ -32,17 +32,50 @@ for d in "$SKILLS_DIR"/*/; do
     && ok "references/ 非空" || fail "references/ 为空或不存在"
 
   # 2. frontmatter
+  #    version 取法要兼容两种写法：Agent Skills 开放标准把它放在 metadata.version，
+  #    而本仓库早期写在顶层。只认一种的后果是另一半静默失效——校验读不到版本就直接跳过，
+    #    等于门禁恒真。所以两处都读，顶层优先（老写法），回落到 metadata 下的缩进写法。
   if [ -f "$d/SKILL.md" ]; then
     fm_name="$(awk '/^---$/{n++;next} n==1 && /^name:/{sub(/^name:[ ]*/,"");print;exit}' "$d/SKILL.md")"
-    fm_ver="$(awk '/^---$/{n++;next} n==1 && /^version:/{sub(/^version:[ ]*/,"");print;exit}' "$d/SKILL.md")"
     fm_desc="$(awk '/^---$/{n++;next} n==1 && /^description:/{print;exit}' "$d/SKILL.md")"
+    fm_ver="$(awk '/^---$/{n++;next} n==1 && /^version:/{sub(/^version:[ ]*/,"");print;exit}' "$d/SKILL.md")"
+    if [ -z "$fm_ver" ]; then
+      # 块式 metadata：定位 `metadata:` 之后、下一个非缩进行之前的 `  version:`
+      fm_ver="$(awk '
+        /^---$/{n++;next}
+        n==1 && /^metadata:[ ]*$/{inmeta=1;next}
+        n==1 && inmeta && /^[^[:space:]]/{inmeta=0}
+        n==1 && inmeta && /^[[:space:]]+version:/{sub(/^[[:space:]]*version:[ ]*/,"");print;exit}
+      ' "$d/SKILL.md")"
+    fi
+    # 行内式 metadata：`metadata: {version: 1.2.0}` 这类写法也要认
+    if [ -z "$fm_ver" ] && grep -qE '^metadata:.*version:' "$d/SKILL.md" 2>/dev/null; then
+      fm_ver="$(grep -E '^metadata:.*version:' "$d/SKILL.md" | head -1 \
+        | sed -E 's/.*version:[ ]*//; s/[,}].*//; s/[[:space:]]*$//')"
+    fi
 
     [ -n "$fm_name" ] || fail "frontmatter 缺少 name"
     if [ -n "$fm_name" ] && [ "$fm_name" != "$name" ]; then
       fail "frontmatter name($fm_name) 与目录名($name) 不一致"
     fi
     [ -n "$fm_desc" ] && ok "frontmatter 有 description" || fail "frontmatter 缺少 description"
-    [ -n "$fm_ver" ] || warn "frontmatter 缺少 version（建议与 VERSION 一致）"
+    [ -n "$fm_ver" ] || warn "frontmatter 缺少 version（建议写 metadata.version，与 VERSION 一致）"
+    # name 必须符合 kebab-case（开放标准：小写字母/数字/连字符，≤64）
+    if [ -n "$fm_name" ] && ! printf '%s' "$fm_name" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$'; then
+      fail "name 不符合 kebab-case（只允许小写字母/数字/连字符）：$fm_name"
+    fi
+    if [ -n "$fm_name" ] && [ ${#fm_name} -gt 64 ]; then
+      fail "name 超过 64 字符（开放标准上限）：${#fm_name}"
+    fi
+    # description 上限 1024 字符（开放标准）。超了多数宿主会截断，触发精度下降。
+    if [ -n "$fm_desc" ]; then
+      desc_len="$(printf '%s' "$fm_desc" | sed 's/^description:[ ]*//' | wc -m | tr -d ' ')"
+      if [ "$desc_len" -gt 1024 ]; then
+        fail "description 超过 1024 字符（${desc_len}）"
+      else
+        ok "description 长度合规（${desc_len}/1024）"
+      fi
+    fi
 
     # 3. 版本三处一致
     file_ver="$(tr -d '[:space:]' < "$d/VERSION" 2>/dev/null || true)"
@@ -562,6 +595,12 @@ PY
     ok "CI 调用安装脚本回归测试"
   else
     fail "CI 未调用 scripts/test-install.sh（install 参数防护会失去门禁）"
+  fi
+  if [ -x "$REPO_ROOT/scripts/test-portable.sh" ] \
+     && grep -q 'test-portable\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
+    ok "CI 调用单文件导出回归测试"
+  else
+    fail "CI 未调用 scripts/test-portable.sh（导出结构的守信检查会失去门禁）"
   fi
 else
   warn "未找到 .github/workflows/verify.yml"

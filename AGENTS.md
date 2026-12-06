@@ -26,7 +26,7 @@
 
 | Skill | 版本 | 职责 |
 |-------|------|------|
-| `eng-doc-system` | 1.12.0 | 工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册 |
+| `eng-doc-system` | 1.12.1 | 工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册 |
 | `release-ops` | 1.0.0 | 幂等发版 + 补推分支 + CAS 占号 + 回滚决策 + 灰度放量；被 WORKFLOW S6.5 引用 |
 | `code-review` | 1.0.0 | A/B/C 分级审查 + 四层触角 + 留痕 + G3/G7 门禁意见；被 WORKFLOW S3/S7 引用 |
 
@@ -95,9 +95,10 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 1. 确认改的是哪一层：方法论（references）／模板（assets）／脚本（scripts）／入口（SKILL.md）。
 2. 改模板 → **同步更新引用它的 README 模板与 doc-templates 说明**（否则必然断链，历史上就踩过 prd 索引指向不存在文件）。
 3. 跑 `./scripts/verify.sh` + 端到端临时目录验证。
-4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter `version`。
+4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter **`metadata.version`**（不要写顶层 `version`，也不要两处都写——双真源必漂移）。
 5. 改完 skill 内容要跑 `./scripts/install.sh <name>` 更新本机副本，否则 agent 仍加载旧副本。
-6. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
+6. 若改了 `references/` 或 `SKILL.md` 正文，跑 `./scripts/portable.sh <name>` 确认单文件导出仍成文（标题层级、附录、未内联清单）。
+7. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
 
 > **本仓库自己的 tag 也要先占号。** 上面第 6 步的顺序是「先看 `repo-v*` 已被谁占了 → 定号 → 再提交」，而不是写完再挑一个没人用的号：并行会话下后者必然撞车。看当前占用：
 >
@@ -135,11 +136,16 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 临时目录 init+verify（`--mode` 配对） | ✅ 两模式 | ✅ 受影响模式 | ❌ |
 | 涉界面 / `--ui no` 双形态实测 | ✅ | ⚠️ 涉及视觉表述时 | ❌ |
 | full 产物与改动前逐字节对照 | ✅ | ⚠️ 改模板时 | ❌ |
-| 三处版本同步（VERSION / frontmatter / CHANGELOG） | ✅ | ✅ | ⚠️ 若发版 |
+| 三处版本同步（VERSION / `metadata.version` / CHANGELOG） | ✅ | ✅ | ⚠️ 若发版 |
 | 根目录 `CHANGELOG.md` 新条目 | ✅ | ✅ | ✅ 可并入下一条 |
 | `./scripts/install.sh <name>` 更新本机副本 | ✅ | ✅ | ⚠️ 若改 skill 内容 |
+| `./scripts/portable.sh <name>` 导出仍成文 | ✅ | ⚠️ 改 `SKILL.md`/references 时 | ❌ |
 | 文档导航补链接（新增文件时） | ✅ | ✅ | ✅ |
 | 查看占用 → 人工确认 → `release.sh` 打 tag → `push-main.sh` 补推 main | ✅ | ✅ | ❌ |
+
+> **前端字段的两条硬约束**（`verify.sh` 已固化为门禁，写错会红）：
+> 1. `version` 只写 `metadata.version`。开放标准只认 `name` / `description` 两个必填项，`version` 属扩展字段，另写顶层可能被判非法；**两处都写 = 双真源**。
+> 2. `name` 必须 kebab-case、≤64 字符；`description` ≤1024 字符。超限会被宿主静默截断，触发精度下降却不报错。
 
 > tag↔版本对照的唯一真源是根目录 `CHANGELOG.md`（按 tag 倒序，每条标注 skill 版本变化），不再另建对照表，避免双真源漂移。
 

@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# 安装/更新本仓库的 skill 到 WorkBuddy skill 目录。
+# 安装/更新本仓库的 skill 到目标 AI 助手的 skill 目录。
 #
 # 用法：
-#   ./scripts/install.sh <skill-name|all>             # 装到用户级 ~/.workbuddy/skills
-#   ./scripts/install.sh <skill-name|all> --project <路径>   # 装到 <项目>/.workbuddy/skills
+#   ./scripts/install.sh <skill-name|all>                       # 默认装到用户级 ~/.workbuddy/skills
+#   ./scripts/install.sh <skill-name|all> --host <宿主>          # 装到指定宿主的用户级目录
+#   ./scripts/install.sh <skill-name|all> --project <路径>       # 装到 <项目>/<宿主目录>
+#   ./scripts/install.sh <skill-name|all> --host all --project <路径>  # 一次装到全部宿主
+#   ./scripts/install.sh --list-hosts                           # 列出支持的宿主与落点
+#
+# 宿主：workbuddy（默认，向后兼容）| claude | codex | cursor | gemini | copilot | windsurf | all
 #
 # 行为：覆盖目标 skill 目录内同名文件（--delete 清掉已删除的旧模板），不碰其他 skill。
 # 元数据：装完在目标目录写 .install.json（来源仓库/commit/版本/时间），供 skill_selfcheck.sh 比对。
@@ -15,13 +20,69 @@ SKILLS_DIR="$REPO_ROOT/skills"
 TARGET="all"
 TARGET_SEEN=0
 PROJECT=""
+HOST="workbuddy"
+HOST_SEEN=0
+
+# 支持的宿主。`all` 不在此列：它是展开成下面全部宿主的语法糖。
+# 目录路径按各家官方文档取舍：项目级优先用该工具自己的约定目录，
+# 没有项目级约定的（copilot/windsurf）退化为其默认 rules 目录所在的父级。
+ALL_HOSTS="workbuddy claude codex cursor gemini copilot windsurf"
+
+host_ok() {
+  case "$1" in
+    workbuddy|claude|codex|cursor|gemini|copilot|windsurf|all) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# 解析某宿主在某作用域下的 skill 根目录。
+# $1=host，$2=项目路径（空串表示用户级）
+dest_root() {
+  local host="$1" proj="$2" base
+  if [ -n "$proj" ]; then base="$proj"; else base="${HOME}"; fi
+  case "$host" in
+    workbuddy) printf '%s/.workbuddy/skills\n' "$base" ;;
+    claude)    printf '%s/.claude/skills\n' "$base" ;;
+    codex)     printf '%s/.codex/skills\n' "$base" ;;
+    cursor)    printf '%s/.cursor/skills\n' "$base" ;;
+    gemini)    printf '%s/.gemini/skills\n' "$base" ;;
+    # GitHub Copilot 项目级读 .github/skills，用户级读 ~/.copilot/skills
+    copilot)
+      if [ -n "$proj" ]; then printf '%s/.github/skills\n' "$proj"
+      else printf '%s/.copilot/skills\n' "${HOME}"; fi ;;
+    # Windsurf 项目级读 .windsurf/skills，用户级在 Codeium 数据目录下
+    windsurf)
+      if [ -n "$proj" ]; then printf '%s/.windsurf/skills\n' "$proj"
+      else printf '%s/.codeium/windsurf/skills\n' "${HOME}"; fi ;;
+  esac
+}
+
+list_hosts() {
+  local h
+  for h in $ALL_HOSTS; do
+    printf '  %-10s 用户级 %s\n' "$h" "$(dest_root "$h" "")"
+    printf '  %-10s 项目级 %s\n' "" "$(dest_root "$h" "<项目>")"
+  done
+  printf '  %-10s 装到以上全部宿主\n' "all"
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)
-      sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
       exit 0
       ;;
+    --list-hosts)
+      list_hosts
+      exit 0
+      ;;
+    --host)
+      [ $# -ge 2 ] || { echo "error: --host 需要一个宿主名（可用: $ALL_HOSTS all）" >&2; exit 2; }
+      case "$2" in
+        '') { echo "error: --host 不能为空（可用: $ALL_HOSTS all）" >&2; exit 2; } ;;
+      esac
+      host_ok "$2" || { echo "error: 未知宿主 $2（可用: $ALL_HOSTS all）" >&2; exit 2; }
+      HOST="$2"; HOST_SEEN=1; shift 2 ;;
     --project)
       [ $# -ge 2 ] || { echo "error: --project 需要一个非空路径" >&2; exit 2; }
       case "$2" in
@@ -51,26 +112,32 @@ esac
 if [ -n "$PROJECT" ]; then
   # 允许目标项目尚未创建：自动建目录（方便给新项目预装 skill）
   mkdir -p "$PROJECT"
-  DEST_ROOT="$PROJECT/.workbuddy/skills"
+fi
+
+# 展开 `all`：显式列出而非遍历变量，避免顺序或拼写漂移。
+if [ "$HOST" = "all" ]; then
+  HOSTS="$ALL_HOSTS"
 else
-  DEST_ROOT="${HOME}/.workbuddy/skills"
+  HOSTS="$HOST"
 fi
 
 # 落安装元数据：副本与仓库的唯一联系。缺了它，skill 永远不知道自己落后。
+# 多宿主安装时额外记 host，便于事后分辨这个副本是给谁装的。
 write_meta() {
-  local dst="$1" name="$2" ver="$3" commit="$4" remote="$5"
+  local dst="$1" name="$2" ver="$3" commit="$4" remote="$5" host="$6"
   if ! command -v python3 >/dev/null 2>&1; then
     echo "  ! 未找到 python3，跳过 .install.json（版本自检将不可用）"
     return 0
   fi
-  EDS_REPO="$REPO_ROOT" python3 - "$dst" "$name" "$ver" "$commit" "$remote" <<'PY'
+  EDS_REPO="$REPO_ROOT" python3 - "$dst" "$name" "$ver" "$commit" "$remote" "$host" <<'PY'
 import datetime, json, os, sys
-dst, name, ver, commit, remote = sys.argv[1:6]
+dst, name, ver, commit, remote, host = sys.argv[1:7]
 meta = {
     "skill": name,
     "version": ver,
     "commit": commit,
     "remote": remote,
+    "host": host,
     "repo": os.path.realpath(os.environ.get("EDS_REPO", "")),
     "installed_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
 }
@@ -82,7 +149,7 @@ PY
 }
 
 install_one() {
-  local name="$1"
+  local name="$1" host="$2"
   local src="$SKILLS_DIR/$name"
   if [ ! -d "$src" ]; then
     # 必须 ${name}：全角括号紧邻变量名时会被 bash 吞进标识符，set -u 下报
@@ -95,17 +162,21 @@ install_one() {
     exit 2
   fi
 
-  local dst="$DEST_ROOT/$name"
-  mkdir -p "$DEST_ROOT"
+  # 变量名不要与 dest_root 函数同名：bash 虽分属两个命名空间，但读代码的人会困惑。
+  local droot dst
+  droot="$(dest_root "$host" "$PROJECT")"
+  dst="$droot/$name"
+  mkdir -p "$droot"
 
   if command -v rsync >/dev/null 2>&1; then
     # 不删 .install.json：它在目标侧生成，源里没有；先保留，稍后重写
-    rsync -a --delete --exclude='.DS_Store' --exclude='.install.json' "$src/" "$dst/"
+    rsync -a --delete --exclude='.DS_Store' --exclude='.install.json' --exclude='__pycache__' "$src/" "$dst/"
   else
     # 无 rsync 时退化为复制（不删除旧文件）
     mkdir -p "$dst"
     cp -R "$src/." "$dst/"
     find "$dst" -name '.DS_Store' -delete 2>/dev/null || true
+    rm -rf "$dst/scripts/__pycache__" 2>/dev/null || true
   fi
 
   local ver="?" commit="" remote=""
@@ -114,9 +185,9 @@ install_one() {
     commit="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
     remote="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
   fi
-  write_meta "$dst" "$name" "$ver" "$commit" "$remote"
+  write_meta "$dst" "$name" "$ver" "$commit" "$remote" "$host"
 
-  echo "installed: $name@$ver -> $dst"
+  echo "installed: $name@$ver -> $dst  [host=$host]"
   [ -n "$commit" ] && echo "  来源: ${REPO_ROOT} @ $(git -C "$REPO_ROOT" rev-parse --short "$commit")"
 }
 
@@ -124,13 +195,21 @@ if [ "$TARGET" = "all" ]; then
   found=0
   for d in "$SKILLS_DIR"/*/; do
     [ -d "$d" ] || continue
-    install_one "$(basename "$d")"
+    for h in $HOSTS; do
+      install_one "$(basename "$d")" "$h"
+    done
     found=1
   done
   [ "$found" = "1" ] || { echo "error: $SKILLS_DIR 下没有 skill" >&2; exit 2; }
 else
-  install_one "$TARGET"
+  for h in $HOSTS; do
+    install_one "$TARGET" "$h"
+  done
 fi
 
 echo ""
-echo "提示：新装的 skill 可能需要新开一个会话才会被 AI 助手识别。"
+if [ "$HOST" = "all" ]; then
+  echo "提示：已装到全部宿主。各家识别时机不同（多数需新开会话），Claude Code 可用 /skills 确认。"
+else
+  echo "提示：新装的 skill 可能需要新开一个会话才会被 AI 助手识别。"
+fi

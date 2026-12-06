@@ -1,8 +1,9 @@
 ---
 name: code-review
-version: 1.0.0
 description: 代码审查方法：审查分级、分层清单、审查触角、留痕与门禁联动、反模式。触发：代码审查、review、PR 审查、合并前检查、G3/G7 门禁怎么审、审什么、审查清单。
-agent_created: true
+metadata:
+  version: 1.0.0
+  agent_created: true
 ---
 
 # 代码审查规范（Code Review）

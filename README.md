@@ -15,7 +15,7 @@
 
 | Skill | 版本 | 一句话 | 适用 |
 |-------|------|--------|------|
-| [eng-doc-system](./skills/eng-doc-system/) | 1.12.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册** | 任何有代码、要长期维护的项目 |
+| [eng-doc-system](./skills/eng-doc-system/) | 1.12.1 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册** | 任何有代码、要长期维护的项目 |
 | [release-ops](./skills/release-ops/) | 1.0.0 | 工程发版操作：**幂等打 tag + 补推分支 + 版本号抢占（CAS）+ 回滚决策 + 灰度放量 + 变更单**；从真实踩坑抽取的可移植脚本骨架 | 任何要发版、或有多 Agent 并行抢号的仓库 |
 | [code-review](./skills/code-review/) | 1.0.0 | 代码审查方法：**A/B/C 分级审查深度 + 四层可执行触角 + 审查留痕 + G3/G7 门禁意见**；补"有人确认但没规定怎么审"的缺口 | 走 PR 门禁、审查标准不一致的团队 |
 
@@ -27,30 +27,58 @@
 
 ### 1. 安装 skill
 
+skill 本体遵循 [Agent Skills 开放标准](https://agentskills.io)，装到各家 AI 助手只需换目录：
+
 ```bash
-# 安装到用户级（所有项目可用）
+# 默认装到 WorkBuddy（向后兼容，不写 --host 就是它）
 ./scripts/install.sh eng-doc-system
 
-# 或只装到某个项目（随项目走，团队 clone 即得）
+# 装到其他助手（用户级）
+./scripts/install.sh eng-doc-system --host claude     # Claude Code  ~/.claude/skills
+./scripts/install.sh eng-doc-system --host codex      # Codex CLI    ~/.codex/skills
+./scripts/install.sh eng-doc-system --host cursor     # Cursor       ~/.cursor/skills
+./scripts/install.sh eng-doc-system --host gemini     # Gemini CLI   ~/.gemini/skills
+./scripts/install.sh eng-doc-system --host copilot    # Copilot      ~/.copilot/skills
+./scripts/install.sh eng-doc-system --host windsurf   # Windsurf     ~/.codeium/windsurf/skills
+
+# 一次装到全部宿主
+./scripts/install.sh all --host all                    # 用户级
+./scripts/install.sh all --host all --project /path     # 项目级
+
+# 只装到某个项目（随项目走，团队 clone 即得）
 ./scripts/install.sh eng-doc-system --project /path/to/your-project
 
-# 安装全部
-./scripts/install.sh all
+./scripts/install.sh --list-hosts                       # 查看全部落点
 ```
 
-安装后位置：
-- 用户级：`~/.workbuddy/skills/eng-doc-system/`
-- 项目级：`<项目>/.workbuddy/skills/eng-doc-system/`
+安装后位置（用户级）：
+- WorkBuddy：`~/.workbuddy/skills/eng-doc-system/`
+- Claude Code：`~/.claude/skills/eng-doc-system/`（其余宿主同理，见 `--list-hosts`）
 
-安装会在副本里写一份 `.install.json`（来源仓库 / commit / 版本 / 时间）。**副本是静态的**，装完即与仓库脱钩，不会自动更新，所以随时可以自检：
+安装会在副本里写一份 `.install.json`（来源仓库 / commit / 版本 / 宿主 / 时间）。**副本是静态的**，装完即与仓库脱钩，不会自动更新，所以随时可以自检：
 
 ```bash
-bash ~/.workbuddy/skills/eng-doc-system/scripts/skill_selfcheck.sh
+bash ~/.claude/skills/eng-doc-system/scripts/skill_selfcheck.sh
 ```
 
 落后时会打印版本对比、变更级别（PATCH/MINOR/MAJOR）和更新命令，退出码 10；已是最新、24 小时内已确认无更新、或查不到上游时退出 0。skill 自身也会在会话首次使用时跑一次 `--quiet`。
 
 **它只提示，不会自动更新。** 副本不在 git 管理下，`rsync --delete` 覆盖后本地定制无法恢复；且会话中途换规则会让前后产物自相矛盾。更新始终由人执行。
+
+#### 不支持目录结构的宿主：导出单文件
+
+Windsurf 的 `.windsurfrules`、GitHub Copilot 的 `copilot-instructions.md` 这类通道**每次提示都整份常驻**，不认 skill 目录。用导出器摊平成单文件：
+
+```bash
+./scripts/portable.sh code-review                      # → portable-out/code-review.md
+./scripts/portable.sh code-review --format rules        # → *.rules.md（纯规则，无附录分隔）
+./scripts/portable.sh all --out ./out                   # 全部导出
+./scripts/portable.sh eng-doc-system --max-chars 40000  # 超限则 rc=1 并解释后果
+```
+
+**如实说明边界**：单文件只能承载方法论（`SKILL.md` + `references/`）。`assets/` 模板与 `scripts/` 脚本**无法内联**——模板内联会丢占位符语义，脚本内联成死代码。导出文件末尾的「附录 B」会列出它们；需要时请回到目录形态。
+
+体积是这个方案的硬约束：`code-review` 摊平约 5,000 token，`release-ops` 约 5,200，而 `eng-doc-system` 约 **43,000**——后者不适合常驻式宿主，应装到支持按需加载的宿主（Claude Code / Codex / Gemini / 本仓库默认的 WorkBuddy）。常驻式与按需加载不可兼得，这是取舍不是 bug。
 
 ### 2. 在项目里生成文档骨架
 
@@ -109,11 +137,12 @@ yunbian/                          # 仓库根（本项目）
 ├── skills/
 │   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
 ├── scripts/
-│   ├── install.sh                # 安装 skill 到用户级或项目级（并写 .install.json 记录来源）
-│   ├── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
+│   ├── install.sh                # 装 skill 到用户级/项目级，支持 --host 多宿主（并写 .install.json 记录来源）
+│   ├── verify.sh                 # skill 包自检（结构、frontmatter 合规、版本一致、模板内部链接）
+│   ├── portable.sh               # 摊平成单文件 Markdown，供不支持目录结构的宿主使用
 │   ├── release.sh                # 幂等的打 tag + 推送（可重复执行，不报 already exists）
 │   ├── push-main.sh              # 发版后补推 main（幂等、不 force push）
-│   └── test-*.sh                 # 各脚本回归测试（本地 bare 仓库，不碰网络）
+│   └── test-*.sh                 # 各脚本回归测试（本地 bare 仓库 / 临时 HOME，不碰网络）
 └── .github/
     ├── ISSUE_TEMPLATE/           # bug / 新能力 / 使用经验 三类模板
     ├── PULL_REQUEST_TEMPLATE.md  # PR 验收清单

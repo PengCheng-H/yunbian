@@ -1,8 +1,9 @@
 ---
 name: eng-doc-system
-version: 1.12.0
 description: 为软件项目建立工程文档体系与人机协同交付流水线：单一真源、AGENTS 边界、S0–S10 工序、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。触发：补文档、梳理老项目文档、建文档规范、AGENTS.md、编排研发流程、定期审查、不抢 tag。
-agent_created: true
+metadata:
+  version: 1.12.1
+  agent_created: true
 ---
 
 # 工程文档体系构建器（Engineering Doc System）

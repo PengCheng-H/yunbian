@@ -2,15 +2,21 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
-## [repo-v1.1.19] - 2026-12-06
+## [repo-v1.1.21] - 2026-12-06
 
-按《芸编-发展与推广规划》的推荐方案逐条执行：补推广门面、修内容真问题、从 1 个 skill 扩到 3 个。
+**跨工具可移植：从"只装 WorkBuddy/Trae"变成真正能在各家 AI 助手上跑。**
 
-- **`eng-doc-system` 升至 1.12.0**：新增 `assets/doc-kit/docsite/`（VitePress / MkDocs 可执行配置骨架）与 `references/troubleshooting.md`（按症状的 verify 红灯排查手册）；`description` 从 400+ 字压到约 120 字，`SKILL.md` 173 → 147 行回到自身 150 行上限内。三处版本同步，导航版本一致性检查全绿。
-- **新增 skill `release-ops` 1.0.0**：从本仓库 `release.sh` / `push-main.sh` / `version-claim.sh` 的真实踩坑抽取，含幂等发版、补推分支、CAS 占号三个可移植脚本骨架与回滚/灰度/版本语义方法论；被 WORKFLOW S6.5 引用。
-- **新增 skill `code-review` 1.0.0**：补 G3/G7 门禁"有人确认但没规定怎么审"的缺口，含 A/B/C 分级、四层可执行触角、审查留痕与门禁意见模板；被 WORKFLOW S3/S7 引用。与 S10-R 跨版本审查互补不重叠。
-- **推广门面**：补 `LICENSE`(MIT)、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、`ROADMAP.md`、三类 Issue 模板与 PR 模板；修正 README 的"15 类文档/版本中心重复"为 16 类，README 与 AGENTS.md 完成三 skill 导航与版本标注。
-- **验证**：`verify.sh` 0 错误 0 警告；三套回归 45+23+19 全过；端到端 init+verify 0 错误、0 孤儿、docsite 三文件生成正常；新增脚本均通过 bash -n。
+skill 本体本就符合 Agent Skills 开放标准（`name` / `description` 必填、渐进式披露三层、脚本零第三方依赖），真正的绑定只发生在仓库工具链这一层。本次逐项解开：
+
+- 一条命令装到各家助手：`./scripts/install.sh all --host all`。
+- **`install.sh` 支持 `--host`**：`workbuddy`（默认，向后兼容）| `claude` | `codex` | `cursor` | `gemini` | `copilot` | `windsurf` | `all`，映射各家用户级与项目级目录；新增 `--list-hosts` 查看落点。未知/空宿主在动文件系统前以 rc=2 拒绝。`.install.json` 增加 `host` 字段，副本可自证来源。回归从 23 项扩到 63 项（每断言组独立临时 HOME，否则"不该污染"的断言会被前序安装顶成假红）。
+- **frontmatter 版本迁到 `metadata.version`**：开放标准只定义 `name` / `description` 两个必填项，`version` / `agent_created` 属扩展字段，放 `metadata` 下宿主原样保留，写顶层可能被严格校验器判非法。`verify.sh` 双读兼容（顶层回落 `metadata`、行内式也认），老副本不受影响。**不两处都写**——双真源必漂移。
+- **`verify.sh` 新增标准合规门禁**：`name` 必须 kebab-case 且 ≤64 字符；`description` ≤1024 字符。超限会被宿主静默截断、触发精度下降却不报错。
+- **新增 `scripts/portable.sh` 单文件导出器**：把 skill 摊平成单文件 Markdown，供不认目录结构的宿主（Windsurf `.windsurfrules`、Copilot instructions 等常驻式通道）。references 内联自动降级标题（跳过围栏代码块内的 `#`）、附录明写未内联的 assets/scripts（不假装"全都在里面"）、`--max-chars` 超限 rc=1 并解释后果。
+- **实测体积边界**：`code-review` ≈5.1k token、`release-ops` ≈5.2k、`eng-doc-system` ≈**42.8k**。故后者不适合常驻式宿主——这是"常驻 vs 按需加载不可兼得"的取舍，已在 README 写明而非回避。
+- **文档同步**：README 安装章节改为多宿主用法 + 导出说明与体积表；`docs/新增-skill-规范.md` frontmatter 模板改写并明确禁止双写版本；AGENTS.md §5/§6 补 `metadata.version` 与 `portable.sh` 两项 DoD。
+- **验证**：`verify.sh` 0 错误 0 警告；五套回归 45+63+19+33+全过；端到端 init+verify 0 错误；真实链路实测"装到 claude → `.install.json` host=claude → 导出成文"。
+- **顺手修正**：根 CHANGELOG 的 v1.1.19 / v1.1.20 条目顺序恢复为倒序（此前 1.1.19 排在 1.1.20 之前，与"按 tag 倒序"的自述不符）。
 
 ## [repo-v1.1.20] - 2026-12-06
 
@@ -20,6 +26,16 @@ GitHub 推广阶段一落地（承接 repo-v1.1.19 规划，纯仓库/文档改�
 - 19 个历史 tag 全部转成 GitHub Release（`--notes-from-tag`，发布历史可见）；标签体系、3 类 Issue 模板与 PR 模板就位。
 - Roadmap issue [#1](https://github.com/PengCheng-H/yunbian/issues/1) 发布，开放社区投票与认领。
 - 示例资产 [yunbian-demo](https://github.com/PengCheng-H/yunbian-demo) 上线：用 `eng-doc-system 1.12.0` 真实生成的 70 文件完整骨架；主 README 顶部挂 demo 链接、文档导航补 roadmap issue 入口。
+
+## [repo-v1.1.19] - 2026-12-06
+
+按《芸编-发展与推广规划》的推荐方案逐条执行：补推广门面、修内容真问题、从 1 个 skill 扩到 3 个。
+
+- **`eng-doc-system` 升至 1.12.0**：新增 `assets/doc-kit/docsite/`（VitePress / MkDocs 可执行配置骨架）与 `references/troubleshooting.md`（按症状的 verify 红灯排查手册）；`description` 从 400+ 字压到约 120 字，`SKILL.md` 173 → 147 行回到自身 150 行上限内。三处版本同步，导航版本一致性检查全绿。
+- **新增 skill `release-ops` 1.0.0**：从本仓库 `release.sh` / `push-main.sh` / `version-claim.sh` 的真实踩坑抽取，含幂等发版、补推分支、CAS 占号三个可移植脚本骨架与回滚/灰度/版本语义方法论；被 WORKFLOW S6.5 引用。
+- **新增 skill `code-review` 1.0.0**：补 G3/G7 门禁"有人确认但没规定怎么审"的缺口，含 A/B/C 分级、四层可执行触角、审查留痕与门禁意见模板；被 WORKFLOW S3/S7 引用。与 S10-R 跨版本审查互补不重叠。
+- **推广门面**：补 `LICENSE`(MIT)、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、`ROADMAP.md`、三类 Issue 模板与 PR 模板；修正 README 的"15 类文档/版本中心重复"为 16 类，README 与 AGENTS.md 完成三 skill 导航与版本标注。
+- **验证**：`verify.sh` 0 错误 0 警告；三套回归 45+23+19 全过；端到端 init+verify 0 错误、0 孤儿、docsite 三文件生成正常；新增脚本均通过 bash -n。
 
 ## [repo-v1.1.18] - 2026-12-06
 

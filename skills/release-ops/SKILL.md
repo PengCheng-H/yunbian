@@ -1,8 +1,9 @@
 ---
 name: release-ops
-version: 1.0.0
 description: 工程发版操作：幂等打 tag、推分支、版本号抢占、变更单、回滚决策、灰度放量。触发：发版、打 tag、推版本、版本号冲突、多 Agent 抢号、回滚、灰度、hotfix。
-agent_created: true
+metadata:
+  version: 1.0.0
+  agent_created: true
 ---
 
 # 发版操作规范（Release Ops）

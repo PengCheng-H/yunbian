@@ -37,10 +37,11 @@ skills/<skill-name>/
 
 ```markdown
 ---
-name: <kebab-case，与目录名一致，一旦发布不可改>
-version: <与 VERSION 一致>
-description: <一句话说清"做什么 + 什么场景触发"，含触发关键词>
-agent_created: true
+name: <kebab-case，与目录名一致，一旦发布不可改，≤64 字符>
+description: <一句话说清"做什么 + 什么场景触发"，含触发关键词，≤1024 字符>
+metadata:
+  version: <与 VERSION 一致>
+  agent_created: true
 ---
 
 # <中文标题>
@@ -54,8 +55,11 @@ agent_created: true
 ```
 
 **硬要求**：
-- `description` 必须包含用户可能说的原话关键词（否则不会被触发）。
-- `name` 与目录名一致；发布后改名 = 新 skill。
+- `description` 必须包含用户可能说的原话关键词（否则不会被触发），且不超 1024 字符（开放标准上限，超了会被宿主截断）。
+- `name` 与目录名一致；发布后改名 = 新 skill。只允许小写字母/数字/连字符，不含 `anthropic`、`claude` 等保留词。
+- **版本写在 `metadata.version`，不写顶层 `version`**。理由：Agent Skills 已成为开放标准（agentskills.io），标准只定义 `name` / `description` 两个必填项，`version` 属扩展字段——放在 `metadata` 里宿主会原样保留，写在顶层则可能被严格校验器判为非法字段。
+
+> **兼容旧写法**：1.12.1 之前的 skill 把 `version` 写在顶层，`scripts/verify.sh` 与 `skill_selfcheck.sh` 两种写法都认（顶层优先回落 `metadata`）。新 skill 一律用 `metadata.version`；**不要同时写两处**——双真源必然漂移，这正是本体系最反感的事。
 - `SKILL.md` 控制在 150 行内；细节下沉到 `references/`。
 
 ---
