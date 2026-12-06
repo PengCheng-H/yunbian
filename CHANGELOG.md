@@ -2,6 +2,17 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.24] - 2026-12-06
+
+- 新增 `docs/8家实测清单.md`：8 家宿主按「客户端实测 / 落点实测 / 仅文档」分级，逐家写明实际看到的输出与阻断原因。
+- **新增 `docs/8家实测清单.md`**：把"支持 8 家"从声明推进到证据。每家的"实测结果"列写**实际观测到的输出**，不是判断——例如 Gemini CLI 的 `code-review [Enabled]` + `Location:` 实路径、Copilot 的 `.github` 优先、Trae CN 装到无人读目录。
+- **实测进度：2/8 做到客户端自证**（Gemini CLI 0.46.0、GitHub Copilot 1.0.121）。两家都是"用 `install.sh` 装 → 客户端自己列出 → 名称/描述/路径都对"的完整闭环。**不把"目录里有文件"算成"能用"**。
+- **Codex / Claude Code 已装好但未验成**（`codex 0.174.0`、`claude 2.1.337`）：它们只在认证会话里暴露 skill 列表。已试路径与报错原文都记入清单——`codex exec` 无凭证、`--oss` 缺本地 provider、`doctor` 不报 skill 发现；`claude -p "/skills"` 报环境不支持、`-p --debug` 直接 `Not logged in`。**标为"装好了但没验成"，不是"不支持"**。
+- **矩阵文档修正三处与实测冲突的表述**：① 原写"`name` 含大写 / 与目录名不符 / `description` 超 1024 会被静默跳过"——Gemini 0.46.0 **三项全部照常加载**，1100 字符描述原样输出未截断，改为实测记录（`verify.sh` 门禁保留：合规是跨家通用的下界，不赌哪家宽松）；② 补 Copilot 实测的目录优先级（`.github` > `.agents` > `.claude`，同名只列一次）；③ 补 Gemini 的信任机制坑——**项目未受信任时整批项目级 skill 被跳过，只打一行 `Skipping project agents due to untrusted folder`**，用户极易误判为安装失败。
+- **清单结构重做**：原第六节标题写"其余 2 家"却列了 6 行、且把已装的 Claude Code/Codex/Copilot 标成"未装"，改为"全部 8 家落点断言覆盖"，并明确一句关键区分：**落点断言通过 ≠ 客户端能用**（这正是 v1.1.23 那个 `--host codex` bug 的教训——当时断言全绿，路径本身却是错的）。
+- 修正结论表两处数字错误：家数由"3 家"改为实际的"2 家"；`code-review` 描述字数由误写的 108 改为真实的 82。
+- **验证**：`verify.sh` 0 错误 0 警告；install 73 / portable 49 全过。
+
 ## [repo-v1.1.23] - 2026-12-06
 
 - 修正 `--host codex` 静默失效（Codex 只读 `.agents/skills`）；新增 `--host trae` 与通用路径 `--host agents`；新增 `docs/跨工具适配矩阵.md`。
