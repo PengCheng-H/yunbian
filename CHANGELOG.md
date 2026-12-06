@@ -2,6 +2,20 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.26] - 2026-12-06
+
+- 新增 `release-meta.yml`：CHANGELOG 结构校验 + 打 tag 自动建 Release，两个发版元数据缺口一起补；并补上 `repo-v1.0.1` 缺失的 CHANGELOG 条目。
+
+- **新增 `scripts/verify-changelog.py`**：把「CHANGELOG 机器可读」从建议变成门禁。校验六件事——标题必须是严格的 `## [repo-vX.Y.Z] - YYYY-MM-DD`、条目必须倒序、tag 不可重复、日期必须真实存在（`2026-02-30` 这种格式合法但日历上不存在的日子也要抓）、每条至少一个 `^[-*] ` 条目（否则 `release.sh` 的 `derive_msg()` 会派生出空消息）、tag 与条目双向一一对应。理由很直接：Release 正文和 tag 消息都从 CHANGELOG 派生，**标题写坏时派生逻辑静默取空、不报任何错**，这正是本仓库反复修的那类失效。
+- **修一个真实缺口**：校验器一上线就报 `repo-v1.0.1` 有 tag 却没有 CHANGELOG 条目——这个 tag 从 12-02 起就一直无法追溯。已按该提交（`1814b31`，`verify.sh` 改用 `ast.parse` 避免 `__pycache__` 污染）补写条目。**不是补 tag，是补记录**。
+- **历史特例被显式建模**：`v1.1.7/8/9` 有条目但从未打 tag（内容并入 `v1.1.10`）。校验器要求这类条目必须在正文里用引用行申明原因，否则报错——把"故意不打"和"忘了打"区分开，两者不能都叫沉默。
+- **新增 `scripts/test-changelog.sh`（11 项回归）**：只测「合法文件通过」等于没测——恒返回 0 的校验器也能全绿。所以每一项都从合法样本出发注入一种具体错误，断言必须变红且指向正确原因：缺方括号、日期不存在、顺序颠倒、条目重复、无 bullet、`--tag` 缺条目、参数错误须 rc=2、文件不存在须 rc=2。
+- **顺手修掉校验器自己的一个设计错误**：初版无论传什么文件都去 `git tag` 比对，导致任何自测样本都因缺 20 多个 tag 而全红，校验器等于无法被单测。改为**显式传文件时不比对仓库 tag**，并补一条反向用例——在假仓库里造一个无对应条目的 tag，断言它必须被抓，证明仓库模式下的检查真生效、不是恒真。
+- **新增 `.github/workflows/release-meta.yml`**：两个 job。`changelog` 在 push / PR 上跑校验器自测 + 结构校验；`release` 仅在 `refs/tags/repo-v*` 上运行，从 CHANGELOG 提取本章节正文建 Release，**已存在则只更新正文**（与 `release.sh` 同一条幂等哲学：重跑必须收敛，不报 `already exists`）。
+- **不并入 `verify.yml`，刻意分开**：建 Release 需要 `contents: write`，而 `verify.yml` 是「红灯即打回」的纯读门禁。让校验 job 同时具备写权限，等于给它改仓库的能力。现在 `verify.sh` 反向断言**两份工作流的权限必须各就各位**——`release-meta.yml` 有写权限、`verify.yml` 保持只读，任一偏离都红。
+- **为什么这件事值得单独一个 workflow**：此前 25 个 Release 全靠手工建（`release.sh` 只管 tag，`push-main.sh` 只管分支，两者都不建 Release），漏一次就断一代。这次 v1.1.25 的 Release 就是手工补的——正好说明缺口真实存在。
+- **验证**：`verify.sh` 0 错误 0 警告；`test-changelog.sh` 11/11 通过；两份 workflow 经 pyyaml 解析，job 与权限符合预期；正文提取逻辑用 `repo-v1.1.25` 本地预演，取到 2243 字节、首末行正确。
+
 ## [repo-v1.1.25] - 2026-12-06
 
 - 新增 `README.en.md` 英文摘要（对外传播），并把英文版纳入 `verify.sh` 的导航版本门禁。
@@ -455,6 +469,13 @@ GitHub 推广阶段一落地（承接 repo-v1.1.19 规划，纯仓库/文档改�
 ### 说明
 - 因 `SKILL.md` 的 `name` 与内容未变，已安装的 `eng-doc-system` 无需重装。
 - 本地 git 远端地址需按新仓库名调整（首次 push 时设置）。
+
+## [repo-v1.0.1] - 2026-12-02
+
+### 修复
+- **`verify.sh` 改用 `ast.parse` 做语法检查**：此前在 skill 目录内直接编译 Python 脚本，会在被检查的目录里落下 `__pycache__/`，等于自检动作本身污染了它要检查的对象——`verify.sh` 报「0 错误」，却顺手往包里塞了垃圾文件。
+  - 修法：改成 `ast.parse(source)` 只读源码、不产生字节码。回归测试随即断言 skill 目录里不出现 `__pycache__`。
+  - 这条是后续所有「自检不得有副作用」约定的起点。
 
 ## [repo-v1.0.0] - 2026-12-02
 

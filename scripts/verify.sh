@@ -638,6 +638,50 @@ PY
   else
     warn "未找到 docs/跨工具适配矩阵.md（跨工具落点失去文档侧核对）"
   fi
+
+  # ---- release-meta.yml：发版元数据（CHANGELOG 校验 + 自动建 Release）----
+  # 它与 verify.yml 是两份工作流，必须各自可解析。heredoc 顶格的坑对两者同样成立。
+  if [ -f "$REPO_ROOT/.github/workflows/release-meta.yml" ]; then
+    if python3 - "$REPO_ROOT/.github/workflows/release-meta.yml" <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+assert isinstance(d, dict) and d.get("jobs"), "缺少 jobs"
+for name, job in d["jobs"].items():
+    assert job.get("steps"), f"{name} 缺少 steps"
+print(f"  ✓ release-meta.yml 可解析（jobs: {', '.join(d['jobs'])}）")
+PY
+    then :; else
+      fail "release-meta.yml 解析失败（检查 run: 块内 heredoc 缩进）"
+    fi
+
+    # CHANGELOG 校验必须被 CI 真的调用——写好了脚本却没人跑，
+    # 等于把门禁挂在墙上当装饰。
+    if grep -q 'verify-changelog\.py' "$REPO_ROOT/.github/workflows/release-meta.yml"; then
+      ok "CI 调用 CHANGELOG 结构校验"
+    else
+      fail "CI 未调用 scripts/verify-changelog.py（CHANGELOG 校验形同虚设）"
+    fi
+    if grep -q 'test-changelog\.sh' "$REPO_ROOT/.github/workflows/release-meta.yml"; then
+      ok "CI 调用 CHANGELOG 校验器自测"
+    else
+      fail "CI 未跑 scripts/test-changelog.sh（无法证明校验器不是恒真）"
+    fi
+
+    # Release 的创建方是 CI，但它不能拿到可写权限去改代码。
+    # 这条是「最小权限」的反向断言：contents:write 只能出现在这份 workflow 里。
+    if grep -q 'contents: write' "$REPO_ROOT/.github/workflows/release-meta.yml"; then
+      ok "release-meta.yml 具备建 Release 的写权限"
+    else
+      fail "release-meta.yml 缺 contents:write，建 Release 会 403"
+    fi
+    if grep -q 'contents: write' "$REPO_ROOT/.github/workflows/verify.yml" 2>/dev/null; then
+      fail "verify.yml 不该有写权限——它是纯读门禁，给了等于让校验 job 能改仓库"
+    else
+      ok "verify.yml 保持只读（最小权限）"
+    fi
+  else
+    fail "未找到 .github/workflows/release-meta.yml（CHANGELOG 校验与自动 Release 都失去门禁）"
+  fi
 else
   warn "未找到 .github/workflows/verify.yml"
 fi

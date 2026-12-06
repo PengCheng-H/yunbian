@@ -66,7 +66,7 @@
 - [x] `yunbian-demo` 示例产物仓库（一眼看懂生成效果）
 - [x] 英文 README 摘要（国际传播）—— `README.en.md`，只作摘要，细节以中文版为准
 - [ ] README "30 秒理解"段与能力对照表
-- [ ] CHANGELOG 机器可读校验纳入 CI
+- [x] CHANGELOG 机器可读校验纳入 CI —— `scripts/verify-changelog.py` + `release-meta.yml`，同时打 tag 自动建 Release
 
 ---
 

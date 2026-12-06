@@ -78,6 +78,10 @@ bash skills/eng-doc-system/scripts/skill_selfcheck.sh
 # release.sh 的回归测试（本地 bare 仓库，不碰网络）
 ./scripts/test-release.sh
 
+# CHANGELOG 结构校验（标题 / 倒序 / 日期 / 条目 / tag 对应）+ 校验器自测
+python3 scripts/verify-changelog.py
+./scripts/test-changelog.sh
+
 # 端到端验证某个 skill 的初始化产物（在临时目录，不污染仓库）
 TMP=$(mktemp -d)
 python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示
@@ -100,6 +104,9 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 6. 若改了 `references/` 或 `SKILL.md` 正文，跑 `./scripts/portable.sh <name>` 确认单文件导出仍成文（标题层级、附录、未内联清单）；动到会被 Cursor 使用的 skill 时，再加跑 `--format cursor` 确认 `.mdc` frontmatter 可解析且无单条超 500 行。
 7. **改动任何宿主的落点路径时，必须同步三处**：`install.sh` 的 `dest_root()`、`test-install.sh` 的落点断言、`docs/跨工具适配矩阵.md` 的对照表。三处不一致等于自造双真源——矩阵说一套、脚本做一套，而**装错目录是静默失效**（无报错、看起来一切正常）。加新宿主时同样三处一起改。
 8. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
+9. **CHANGELOG 条目必须在打 tag 前写好**，它不只是给人看的记录：tag 消息、Release 正文都从它派生。标题写成 `## [repo-vX.Y.Z] - YYYY-MM-DD`（缺方括号或破折号会让派生逻辑静默取空），条目倒序，每节至少一条 `- `。校验：`python3 scripts/verify-changelog.py`。
+   - 故意不打 tag 的条目（历史特例如 `v1.1.7/8/9`）必须在正文用引用行 `> 本条未单独打 tag…` 申明去向，否则校验报错——「忘了打」和「故意不打」不能都叫沉默。
+   - 推 tag 后 `release-meta.yml` 会自动建 Release，**不必也不应手工建**；要改正文就改 CHANGELOG 再重跑 workflow，它幂等更新。
 
 > **本仓库自己的 tag 也要先占号。** 上面第 6 步的顺序是「先看 `repo-v*` 已被谁占了 → 定号 → 再提交」，而不是写完再挑一个没人用的号：并行会话下后者必然撞车。看当前占用：
 >
@@ -139,6 +146,7 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | full 产物与改动前逐字节对照 | ✅ | ⚠️ 改模板时 | ❌ |
 | 三处版本同步（VERSION / `metadata.version` / CHANGELOG） | ✅ | ✅ | ⚠️ 若发版 |
 | 根目录 `CHANGELOG.md` 新条目 | ✅ | ✅ | ✅ 可并入下一条 |
+| `python3 scripts/verify-changelog.py` 通过 | ✅ | ✅ | ✅ |
 | `./scripts/install.sh <name>` 更新本机副本 | ✅ | ✅ | ⚠️ 若改 skill 内容 |
 | `./scripts/portable.sh <name>` 导出仍成文 | ✅ | ⚠️ 改 `SKILL.md`/references 时 | ❌ |
 | `./scripts/portable.sh <name> --format cursor` 的 `.mdc` 合规且 ≤500 行/条 | ✅ | ⚠️ 改 `SKILL.md`/references 时 | ❌ |
@@ -178,3 +186,5 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 只改 `VERSION` 不改 CHANGELOG | 版本不可追溯 | 三处版本同步 |
 | 把业务内容抄进 references | 泄漏 + 失去通用性 | 抽象成机制，去掉业务名词 |
 | 手写 `git tag -a … && git push` | 命令被重复执行时撞 `already exists`，整条 `&&` 链中断、tag 未推送 | 用 `./scripts/release.sh repo-vX.Y.Z`（幂等，可重跑收敛） |
+| 打了 tag 却没写 CHANGELOG 条目 | tag 消息与 Release 正文取不到内容，静默变成空 | 先写条目再 `verify-changelog.py` 通过，最后 `release.sh` |
+| 手工 `gh release create` | 正文与 CHANGELOG 双真源，改一处必漂移 | 推 tag 让 `release-meta.yml` 建；要改正文就改 CHANGELOG 重跑 |

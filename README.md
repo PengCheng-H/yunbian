@@ -189,7 +189,9 @@ yunbian/                          # 仓库根（本项目）
 └── .github/
     ├── ISSUE_TEMPLATE/           # bug / 新能力 / 使用经验 三类模板
     ├── PULL_REQUEST_TEMPLATE.md  # PR 验收清单
-    └── workflows/verify.yml      # CI 门禁：自检 + 端到端生成（ubuntu / macOS 双跑）
+    └── workflows/
+        ├── verify.yml            # CI 门禁：自检 + 端到端生成（ubuntu / macOS 双跑，只读）
+        └── release-meta.yml      # 发版元数据：CHANGELOG 校验 + 打 tag 自动建 Release（含写权限）
 ```
 
 **设计原则**：每个 skill 目录**自包含**——`SKILL.md` 是入口，`references/` 是方法论，`assets/` 是可复制模板，`scripts/` 是自动化。不跨 skill 依赖，复制一个目录就能用。
@@ -206,11 +208,14 @@ yunbian/                          # 仓库根（本项目）
 | skill 包自检 | `./scripts/verify.sh` | 结构 / frontmatter / 版本三处一致 / 脚本语法 / 模板内部链接 |
 | 打 tag 脚本回归 | `./scripts/test-release.sh` | `release.sh` 的可重入契约（重复执行不报 already exists、不移动已有 tag） |
 | 端到端生成 | `init_doc_system.py` → `verify_doc_system.py`（临时目录，full 与 lite 双跑） | 防"模板看着对、生成就断链" |
+| CHANGELOG 校验 | `./scripts/verify-changelog.py` + 校验器自测 | 标题/倒序/日期/条目/tag 对应；派生 Release 与 tag 消息的前提 |
+| 自动建 Release | 打 `repo-v*` tag 时由 `release-meta.yml` 建（已存在则只更新正文） | 防"推了 tag 却没 Release"，与 `release.sh` 同样幂等 |
 
 **红灯即打回**——CI 失败不进入后续工序。本地提交前先跑：
 
 ```bash
 ./scripts/verify.sh
+./scripts/test-changelog.sh   # CHANGELOG 校验器自测
 ```
 
 > 验收口径随模式走：`init` 用什么 `--mode`，`verify` 就用什么 `--mode`（lite 不要求被跳过的 `config/`、`help/`）。两者不一致时校验会误报缺文件。
@@ -248,6 +253,14 @@ yunbian/                          # 仓库根（本项目）
 它同样可重入：已同步就 0 退出、绝不 force push、远端领先或分叉时报错不推、推完校验远端指向本地 HEAD。退出码同 `release.sh`。回归测试：`./scripts/test-push-main.sh`。
 
 tag 消息默认取自 `CHANGELOG.md` 对应 `[repo-vX.Y.Z]` 条目：标题只有日期时取该节第一条；若该条首句以冒号收尾（内容全在缩进子项里），会自动拼上最浅层的前两条子项，避免消息断在"排查结论："这种半句话上。末尾仍不合适就用 `-m` 手写。
+
+**发版后 Release 不用手建**：推 `repo-v*` tag 后 `release-meta.yml` 会从 CHANGELOG 同一章节取正文建 GitHub Release；已存在则只更新正文，不重复创建。所以发版的完整动作是三步：`release.sh` → `push-main.sh` →（CI 自动）建 Release。
+
+因为正文与 tag 消息都从 CHANGELOG 派生，它的结构必须是机器可读的。提交前跑一次：
+
+```bash
+python3 scripts/verify-changelog.py     # 标题格式 / 倒序 / 日期真实 / 条目非空 / tag 一一对应
+```
 
 ---
 

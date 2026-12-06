@@ -1,0 +1,111 @@
+name: release-meta
+
+# 发版元数据的两个缺口，一个 workflow 一起补上：
+#
+# ① CHANGELOG 结构此前无人校验。Release 正文与 release.sh 的 tag 消息都从它派生，
+#    标题写坏（缺方括号/日期非法/顺序颠倒/条目没 bullet）会让派生逻辑静默取空，
+#    不报任何错。现在每次推送都验。
+# ② tag 推上去以后 GitHub Release 不会自动出现——此前 25 个 Release 全是手工建的，
+#    漏一次就断一代。现在打 tag 时由 CI 建，正文直接取 CHANGELOG 对应章节。
+#
+# 刻意不并入 verify.yml：本 workflow 需要 contents:write 才能建 Release，
+# 而 verify 是「红灯即打回」的纯读门禁。给它写权限，等于让一个校验 job 也能改仓库。
+
+on:
+  push:
+    branches: [main]
+    tags: ["repo-v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-meta-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changelog:
+    name: CHANGELOG 结构校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # tag↔条目比对需要全部 tag，fetch-depth: 1 会看不到
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 校验器自测（防止门禁本身变成恒真）
+        run: ./scripts/test-changelog.sh
+
+      - name: 校验 CHANGELOG 结构
+        run: python3 scripts/verify-changelog.py
+
+  release:
+    name: 建 Release（仅 tag 触发）
+    needs: changelog
+    if: startsWith(github.ref, 'refs/tags/repo-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 从 CHANGELOG 提取本节正文
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          python3 scripts/verify-changelog.py --tag "$TAG"
+          python3 - "$TAG" > /tmp/notes.md <<'PY'
+          import re, sys
+          tag = sys.argv[1]
+          txt = open("CHANGELOG.md", encoding="utf-8").read()
+          pat = re.compile(r"^## \[" + re.escape(tag) + r"\][^\n]*\n(.*?)(?=^## \[)", re.S | re.M)
+          m = pat.search(txt)
+          if not m:
+              sys.exit(f"✗ 找不到 {tag} 的章节")
+          body = m.group(1).strip()
+          if not body:
+              sys.exit(f"✗ {tag} 的章节是空的，建出来会是个空 Release")
+          print(body)
+          PY
+          # 空正文会让 Release 看起来像失败，但没有报错——所以显式挡一道
+          test -s /tmp/notes.md || { echo "✗ 正文为空"; exit 1; }
+          echo "正文 $(wc -c < /tmp/notes.md) 字节"
+
+      - name: 创建或更新 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+
+          # 幂等的关键：已存在就只更新正文，不重复创建。
+          # 与 release.sh 同一条哲学——重跑必须收敛，不能报 already exists 中断。
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file /tmp/notes.md
+            echo "已更新既有 Release：$TAG"
+          else
+            gh release create "$TAG" \
+              --title "$TAG" \
+              --notes-file /tmp/notes.md \
+              --verify-tag
+            echo "已创建 Release：$TAG"
+          fi
+
+      - name: 复核（建完要能读回来）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          gh release view "$TAG" --json tagName,publishedAt,url \
+            --jq '"✓ \(.tagName) published=\(.publishedAt) \(.url)"'
