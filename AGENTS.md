@@ -97,7 +97,7 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 3. 跑 `./scripts/verify.sh` + 端到端临时目录验证。
 4. 更新 `CHANGELOG.md`（新增 MINOR、修正 PATCH、破坏性 MAJOR）+ `VERSION` + frontmatter **`metadata.version`**（不要写顶层 `version`，也不要两处都写——双真源必漂移）。
 5. 改完 skill 内容要跑 `./scripts/install.sh <name>` 更新本机副本，否则 agent 仍加载旧副本。
-6. 若改了 `references/` 或 `SKILL.md` 正文，跑 `./scripts/portable.sh <name>` 确认单文件导出仍成文（标题层级、附录、未内联清单）。
+6. 若改了 `references/` 或 `SKILL.md` 正文，跑 `./scripts/portable.sh <name>` 确认单文件导出仍成文（标题层级、附录、未内联清单）；动到会被 Cursor 使用的 skill 时，再加跑 `--format cursor` 确认 `.mdc` frontmatter 可解析且无单条超 500 行。
 7. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
 
 > **本仓库自己的 tag 也要先占号。** 上面第 6 步的顺序是「先看 `repo-v*` 已被谁占了 → 定号 → 再提交」，而不是写完再挑一个没人用的号：并行会话下后者必然撞车。看当前占用：
@@ -140,6 +140,7 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 根目录 `CHANGELOG.md` 新条目 | ✅ | ✅ | ✅ 可并入下一条 |
 | `./scripts/install.sh <name>` 更新本机副本 | ✅ | ✅ | ⚠️ 若改 skill 内容 |
 | `./scripts/portable.sh <name>` 导出仍成文 | ✅ | ⚠️ 改 `SKILL.md`/references 时 | ❌ |
+| `./scripts/portable.sh <name> --format cursor` 的 `.mdc` 合规且 ≤500 行/条 | ✅ | ⚠️ 改 `SKILL.md`/references 时 | ❌ |
 | 文档导航补链接（新增文件时） | ✅ | ✅ | ✅ |
 | 查看占用 → 人工确认 → `release.sh` 打 tag → `push-main.sh` 补推 main | ✅ | ✅ | ❌ |
 

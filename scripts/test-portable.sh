@@ -82,6 +82,64 @@ n="$(ls -1 "$T/all"/*.md 2>/dev/null | wc -l | tr -d ' ')"
 has "token" "$T/all.log" "报出 token 估算"
 has "份 references" "$T/all.log" "报出内联份数"
 
+echo "== 7. cursor 格式：必须 .mdc + frontmatter 可解析 + 按主题拆分 =="
+# 这三条都是「安静失效」型：扩展名错了 Cursor 静默忽略、frontmatter 坏了规则不触发、
+# 不拆分则超 500 行上限。任何一条坏了，用户都收不到报错，只会觉得"规则没生效"。
+bash "$SRC/scripts/portable.sh" all --format cursor --out "$T/cur" >"$T/cur.log" 2>&1
+chk 0 $? "cursor 导出 rc=0"
+[ -d "$T/cur/cursor" ] && { echo "  ✓ 产出 cursor/ 目录"; pass=$((pass+1)); } \
+  || { echo "  ✗ 缺 cursor/ 目录"; fail=$((fail+1)); }
+exists "$T/cur/cursor/README.md" "产出使用说明 README"
+# 绝不能出现 .md（会被 Cursor 静默忽略），只能有 .mdc + README.md
+md_rule="$(find "$T/cur/cursor" -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l | tr -d ' ')"
+chk 0 "$md_rule" "规则文件里没有 .md（否则被 Cursor 静默忽略）"
+# 每条 reference 都要有自己的规则文件
+for s in checklist review-levels traceability; do
+  exists "$T/cur/cursor/code-review--$s.mdc" "code-review 拆分出 $s.mdc"
+done
+# frontmatter 必须能被 YAML 解析，且字段合规
+python3 - "$T/cur/cursor" <<'PY'
+import re, sys, pathlib
+try:
+    import yaml
+except ImportError:
+    print("  ! 未装 pyyaml，跳过 frontmatter 解析断言"); sys.exit(0)
+bad = 0
+files = sorted(pathlib.Path(sys.argv[1]).glob("*.mdc"))
+assert files, "没有生成任何 .mdc"
+for f in files:
+    t = f.read_text(encoding="utf-8")
+    m = re.match(r"^---\n(.*?\n)---\n", t, re.S)
+    if not m:
+        print(f"  ✗ {f.name}: 无 frontmatter"); bad += 1; continue
+    d = yaml.safe_load(m.group(1))
+    if not isinstance(d, dict) or not isinstance(d.get("description"), str) or not d["description"].strip():
+        print(f"  ✗ {f.name}: description 缺失"); bad += 1
+    elif d.get("alwaysApply") is not False:
+        print(f"  ✗ {f.name}: alwaysApply 应为 false"); bad += 1
+    elif "globs" in d and not isinstance(d["globs"], list):
+        print(f"  ✗ {f.name}: globs 应为列表"); bad += 1
+    if bad:
+        break
+print(f"  {'✓' if bad == 0 else '✗'} {len(files)} 个 .mdc frontmatter 全部合规")
+sys.exit(1 if bad else 0)
+PY
+[ $? -eq 0 ] && pass=$((pass+1)) || fail=$((fail+1))
+# 行数上限
+over="$(awk -F'[()]' '/-> .*\.mdc/ {print $2}' "$T/cur.log" | sed 's/ 行//' | awk '$1>500' | wc -l | tr -d ' ')"
+chk 0 "$over" "没有规则超过 500 行（Cursor 官方上限）"
+has "条规则" "$T/cur.log" "报出规则条数"
+
+echo "== 8. --globs 只对 cursor 生效，且写进 frontmatter =="
+bash "$SRC/scripts/portable.sh" code-review --globs "docs/**/*.md" >"$T/g-bad.log" 2>&1; chk 2 $? "非 cursor 格式用 --globs rc=2"
+has "只适用于" "$T/g-bad.log" "错误解释清楚原因"
+bash "$SRC/scripts/portable.sh" code-review --format cursor --globs "docs/**/*.md,AGENTS.md" --out "$T/g" >"$T/g.log" 2>&1
+chk 0 $? "cursor + --globs rc=0"
+has 'globs: \["docs/\*\*/\*.md", "AGENTS.md"\]' "$T/g/cursor/code-review.mdc" "globs 写进 frontmatter"
+has 'alwaysApply: false' "$T/g/cursor/code-review.mdc" "globs 模式仍保持 alwaysApply=false"
+# 不写 globs 时走智能判断（有 description、无 globs）
+no '^globs:' "$T/cur/cursor/code-review.mdc" "缺省不写 globs（智能判断模式）"
+
 echo ""
 echo "portable 测试：$pass 通过，$fail 失败"
 [ "$fail" = "0" ]

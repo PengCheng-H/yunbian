@@ -80,6 +80,29 @@ Windsurf 的 `.windsurfrules`、GitHub Copilot 的 `copilot-instructions.md` 这
 
 体积是这个方案的硬约束：`code-review` 摊平约 5,000 token，`release-ops` 约 5,200，而 `eng-doc-system` 约 **43,000**——后者不适合常驻式宿主，应装到支持按需加载的宿主（Claude Code / Codex / Gemini / 本仓库默认的 WorkBuddy）。常驻式与按需加载不可兼得，这是取舍不是 bug。
 
+#### Cursor：导出 `.mdc` 规则目录
+
+Cursor 不读 `SKILL.md`，它读 `.cursor/rules/*.mdc`（Markdown + frontmatter）。直接复制 `.md` 进去会**被静默忽略**，没有任何报错——这是最常见的失效原因。用 `--format cursor` 导出成正确的形态：
+
+```bash
+./scripts/portable.sh all --format cursor                        # → portable-out/cursor/
+./scripts/portable.sh code-review --format cursor --globs "docs/**/*.md,AGENTS.md"
+```
+
+导出结果**按主题拆分**：主体规则一条，每条 `references/` 各一条。这不是为了好看——Cursor 官方建议单条规则 ≤500 行，`eng-doc-system` 若整体导出会到 500+ 行，正好踩上限。拆分后最大一条 341 行。
+
+| 触发方式 | frontmatter 组合 | 本脚本默认 |
+|---|---|---|
+| Apply Intelligently（Agent 判断） | 有 `description`、无 `globs`、`alwaysApply: false` | ✅ 默认 |
+| Apply to Specific Files（按文件） | 有 `globs`、`alwaysApply: false` | 加 `--globs` |
+| Always Apply（每次注入） | `alwaysApply: true` | 不提供——每条常驻规则都在消耗上下文 |
+
+导出目录里附一份 `README.md` 说明怎么装、怎么验证、哪些资源没内联。装法：
+
+```bash
+cp portable-out/cursor/*.mdc <项目>/.cursor/rules/
+```
+
 ### 2. 在项目里生成文档骨架
 
 ```bash

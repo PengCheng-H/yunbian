@@ -1,21 +1,36 @@
 #!/usr/bin/env bash
-# 把 skill 摊平成**单文件 Markdown**，供不支持目录结构的宿主使用
-# （Windsurf 的 .windsurfrules、GitHub Copilot 的 copilot-instructions.md、
-#  以及任何"整份常驻 system prompt"的通道）。
+# 把 skill 导出成**目标宿主能读的形态**。
+#
+# 支持 3 种输出：
+#   combined — 单文件 Markdown，含 SKILL.md 正文 + 全部 references（通用/离线阅读）
+#   rules    — 单文件纯规则，无附录分隔（Windsurf .windsurfrules / Copilot instructions）
+#   cursor   — **目录形态**：每条规则一个 .mdc，带 frontmatter（Cursor .cursor/rules/）
 #
 # 用法：
-#   ./scripts/portable.sh <skill-name|all>                      # 导出 combined 到 ./portable-out
-#   ./scripts/portable.sh <skill-name|all> --format rules        # 纯规则版（无 frontmatter / 无附录分隔）
-#   ./scripts/portable.sh <skill-name|all> --out <目录>          # 指定输出目录
-#   ./scripts/portable.sh <skill-name|all> --max-chars 40000     # 超限则警告并 rc=1
+#   ./scripts/portable.sh <skill-name|all>                            # combined → ./portable-out
+#   ./scripts/portable.sh <skill-name|all> --format rules              # 纯规则单文件
+#   ./scripts/portable.sh <skill-name|all> --format cursor             # → ./portable-out/cursor/*.mdc
+#   ./scripts/portable.sh <skill-name|all> --format cursor --globs "docs/**/*.md,AGENTS.md"
+#   ./scripts/portable.sh <skill-name|all> --out <目录>                # 指定输出目录
+#   ./scripts/portable.sh <skill-name|all> --max-chars 40000           # 超限则警告并 rc=1
 #
-# 退出码：0 成功（含"未超限"）／1 内容超限／2 参数或源错误。
+# 退出码：0 成功（含"未超限"）／1 内容超限或超行数／2 参数或源错误。
 #
 # **能力边界（必须知道）**：单文件只能承载方法论（SKILL.md + references/）。
 # assets/ 模板与 scripts/ 脚本无法内联——模板内联会丢掉占位符语义，脚本内联会变成
 # 无法执行的死代码。导出文件会在附录里列出它们的存在与用途，需要时仍应回到目录形态。
 # 这不是缺陷，是"渐进式披露"能在低配宿主上工作的必然取舍：低配宿主的代价就是要么
 # 常驻全量上下文、要么丢掉按需加载，两者不可兼得。
+#
+# **cursor 格式的特殊约定**（依据官方规则，写错会静默失效）：
+#   ① 扩展名必须是 .mdc。放在 .cursor/rules/ 下的普通 .md 会被**静默忽略**，
+#      没有任何报错——这是该宿主最常见的踩坑。
+#   ② 单条规则官方建议 ≤500 行。所以这里**按主题拆分**（主体 + 每个 reference 一个文件），
+#      而不是套一个大文件。超 500 行会警告并 rc=1。
+#   ③ frontmatter 三字段决定触发方式：alwaysApply=true 每次注入；有 description 无 globs
+#      由 Agent 判断；有 globs 且 alwaysApply=false 按文件匹配。本脚本默认产出
+#      "有 description、无 globs、alwaysApply=false"= 智能判断模式，只在你显式给
+#      --globs 时才切换为按文件匹配。
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,6 +41,8 @@ FORMAT="combined"
 OUT_DIR="$REPO_ROOT/portable-out"
 MAX_CHARS=0
 MAX_SEEN=0
+GLOBS=""
+GLOBS_SEEN=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -34,11 +51,19 @@ while [ $# -gt 0 ]; do
       exit 0
       ;;
     --format)
-      [ $# -ge 2 ] || { echo "error: --format 需要 combined 或 rules" >&2; exit 2; }
+      [ $# -ge 2 ] || { echo "error: --format 需要 combined、rules 或 cursor" >&2; exit 2; }
       case "$2" in
-        combined|rules) FORMAT="$2"; shift 2 ;;
-        *) { echo "error: 未知 format $2（可用: combined rules）" >&2; exit 2; } ;;
+        combined|rules|cursor) FORMAT="$2"; shift 2 ;;
+        *) { echo "error: 未知 format $2（可用: combined rules cursor）" >&2; exit 2; } ;;
       esac ;;
+    --globs)
+      [ $# -ge 2 ] || { echo "error: --globs 需要至少一个模式" >&2; exit 2; }
+      case "$2" in
+        '') { echo "error: --globs 不能为空" >&2; exit 2; } ;;
+        *[![:space:]]*) ;;
+        *) { echo "error: --globs 不能全是空白" >&2; exit 2; } ;;
+      esac
+      GLOBS="$2"; GLOBS_SEEN=1; shift 2 ;;
     --out)
       [ $# -ge 2 ] || { echo "error: --out 需要一个非空目录" >&2; exit 2; }
       case "$2" in
@@ -70,17 +95,27 @@ if [ "$TARGET" != "all" ] && [ ! -d "$SKILLS_DIR/$TARGET" ]; then
   exit 2
 fi
 
+# --globs 只对 cursor 格式有意义（它是 .mdc frontmatter 的字段）。
+# 静默忽略会让用户以为规则按文件生效了，实际仍是智能判断——直接报错讲清楚。
+if [ "$GLOBS_SEEN" -eq 1 ] && [ "$FORMAT" != "cursor" ]; then
+  echo "error: --globs 只适用于 --format cursor（其余格式没有 frontmatter 去承载它）" >&2
+  exit 2
+fi
+
 mkdir -p "$OUT_DIR"
 
 # 主体逻辑放在 python 里：要按 frontmatter 分界、按标题抽章节、估算 CJK 与 ASCII 混合的
 # token 量，这些用 awk/sed 写会既难读又容易在边界处出错（换行、CRLF、代码块内的 ---）。
 set +e
-python3 - "$REPO_ROOT" "$SKILLS_DIR" "$TARGET" "$FORMAT" "$OUT_DIR" "$MAX_CHARS" <<'PY'
+python3 - "$REPO_ROOT" "$SKILLS_DIR" "$TARGET" "$FORMAT" "$OUT_DIR" "$MAX_CHARS" "$GLOBS" <<'PY'
 import datetime, os, re, sys
 from pathlib import Path
 
-repo, skills_dir, target, fmt, out_dir, max_chars = sys.argv[1:7]
+repo, skills_dir, target, fmt, out_dir, max_chars, globs = sys.argv[1:8]
 max_chars = int(max_chars)
+
+# Cursor 官方建议单条规则 ≤500 行。超了 AI 读取效率下降、也不好维护。
+CURSOR_MAX_LINES = 500
 
 def read(p):
     return Path(p).read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -156,6 +191,134 @@ def demote_headings(md, by=2):
             out.append(line)
     return "\n".join(out)
 
+def cursor_desc(one_line, extra=""):
+    """生成 .mdc 的 description。
+
+    官方规定：description 是 Agent 判断要不要加载这条规则的唯一依据，所以必须
+    同时说明**做什么**与**何时用**，不能只写标题。单行且去掉换行（YAML 里
+    未加引号的多行会把冒号当键）。extra 用于把 reference 的定位补进去。
+    """
+    s = one_line.strip().replace("\n", " ")
+    # 去掉首部 H1 标记与多余空格
+    s = re.sub(r"^#+\s*", "", s)
+    s = re.sub(r"\s+", " ", s)
+    if extra:
+        s = f"{s}（{extra.strip()}）"
+    # YAML 里冒号可能被误解析；description 用引号包起来最稳
+    return s.replace('"', "'")[:400]
+
+
+def export_cursor(name, src, body, fm, ver, title, ref_files, assets, scripts, stamp):
+    """Cursor 目录形态导出：主体 + 每条 reference 各一个 .mdc。"""
+    out_root = Path(out_dir) / "cursor"
+    out_root.mkdir(parents=True, exist_ok=True)
+    written, over = [], []
+
+    # 主体规则：description 取 SKILL.md 自己的 description（它本来就是"做什么+何时用"），
+    # 这正是 Cursor 需要的形式，不需要另编一句。
+    main_desc = fm_get(fm, "description") or title
+    main_body = body.strip()
+    # 主体规则自己不加 H1 以外的层级改动；.mdc 允许 H1
+    main_doc = make_mdc(name, ver, main_desc, main_body, stamp)
+    p = out_root / f"{name}.mdc"
+    p.write_text(main_doc, encoding="utf-8")
+    n_lines = len(main_doc.splitlines())
+    written.append((p, n_lines))
+    if n_lines > CURSOR_MAX_LINES:
+        over.append((p, n_lines))
+
+    # 每条 reference 一个规则：它们本就是"按场景查阅"的单元，对应 Cursor 的智能判断模式。
+    # 这条映射是自然的：references 的渐进式披露 == Cursor 的 agent-requested。
+    for rf in ref_files:
+        rtext = read(rf).strip()
+        rbody = demote_headings(rtext, by=1)  # 降一级，避免与主体规则 H1 抢层级
+        # reference 首行的 H1 拿来当规则标题，正文去掉那一行避免重复
+        rtitle = h1_of(rtext, rf.stem)
+        lines = rbody.splitlines()
+        if lines and lines[0].startswith("## "):
+            lines = lines[1:]
+            while lines and not lines[0].strip():
+                lines = lines[1:]
+        rbody2 = "\n".join(lines).strip()
+        rdesc = cursor_desc(rtitle, extra=f"{name} 的方法论细则，详见 references/{rf.name}")
+        doc = make_mdc(name, ver, rdesc, rbody2, stamp, slug=rf.stem)
+        p = out_root / f"{name}--{rf.stem}.mdc"
+        p.write_text(doc, encoding="utf-8")
+        n = len(doc.splitlines())
+        written.append((p, n))
+        if n > CURSOR_MAX_LINES:
+            over.append((p, n))
+
+    # 资源未内联的说明：写进 README，不混进规则正文（规则里塞元信息会稀释指令）
+    readme = []
+    readme.append(f"# {title} · Cursor 规则导出")
+    readme.append("")
+    readme.append(f"由 `portable.sh` 从 `{name}@{ver}` 导出（{stamp}）。")
+    readme.append("")
+    readme.append("## 怎么用")
+    readme.append("")
+    readme.append("把同目录下的 `*.mdc` 复制到项目的 `.cursor/rules/`：")
+    readme.append("")
+    readme.append("```bash")
+    readme.append(f"mkdir -p <项目>/.cursor/rules && cp {out_root.name}/*.mdc <项目>/.cursor/rules/")
+    readme.append("```")
+    readme.append("")
+    readme.append("**注意扩展名必须是 `.mdc`**：`.cursor/rules/` 下的普通 `.md` 会被 Cursor **静默忽略**，")
+    readme.append("没有任何报错。这是该宿主最常见的失效原因。")
+    readme.append("")
+    readme.append("## 触发方式")
+    readme.append("")
+    if globs:
+        readme.append(f"- 已设置 `globs: [{globs}]` + `alwaysApply: false` → **按文件匹配**（Apply to Specific Files）。")
+        readme.append("- 只有当匹配的文件出现在上下文里时才会附加。")
+    else:
+        readme.append("- 默认 `alwaysApply: false` + 有 `description` 无 `globs` → **智能判断**（Apply Intelligently）。")
+        readme.append("- Cursor 读 description 自行决定是否加载。若想改按文件匹配，用 `--globs` 重新导出。")
+    readme.append("- 若希望每次都注入，把某条规则的 `alwaysApply` 改成 `true`；但每条常驻规则都在消耗每次对话的上下文，慎用。")
+    readme.append("")
+    readme.append(f"## 未内联的资源（单文件/单规则无法承载）")
+    readme.append("")
+    if assets:
+        readme.append(f"- **assets/**（{len(assets)} 个）：模板与占位符。Cursor 规则无法承载模板语义，")
+        readme.append("  需要时请用目录形态装到支持按需加载的宿主，或直接参考源仓库。")
+    if scripts:
+        readme.append(f"- **scripts/**（{len(scripts)} 个）：可执行脚本，内联即死代码。")
+    if not (assets or scripts):
+        readme.append("- 无。本 skill 为纯方法论，规则导出即完整可用。")
+    readme.append("")
+    readme.append(f"> 恢复完整能力：`./scripts/install.sh {name} --host cursor`（或 `--host <支持目录的宿主>`）。")
+    (out_root / "README.md").write_text("\n".join(readme) + "\n", encoding="utf-8")
+
+    for p, n in written:
+        flag = "✗" if n > CURSOR_MAX_LINES else "✓"
+        print(f"  {flag} {name}@{ver} -> {p}  ({n} 行)")
+    print(f"    共 {len(written)} 条规则 + README；上限 {CURSOR_MAX_LINES} 行/条")
+    if over:
+        detail = "; ".join(f"{p.name}={n}行" for p, n in over)
+        print(f"    超行数：{detail}")
+        return ("over", detail)
+    return ("ok", "")
+
+
+def make_mdc(name, ver, desc, body, stamp, slug=""):
+    lines = ["---"]
+    lines.append(f'description: "{desc}"')
+    if globs:
+        g = [x.strip() for x in globs.split(",") if x.strip()]
+        lines.append("globs: [" + ", ".join(f'"{x}"' for x in g) + "]")
+    lines.append("alwaysApply: false")
+    lines.append("---")
+    lines.append("")
+    src_note = f"{name}@{ver}"
+    if slug:
+        src_note += f" · references/{slug}.md"
+    lines.append(f"<!-- 由 portable.sh 从 {src_note} 导出（{stamp}）。请勿手改；改源 skill 后重新导出。 -->")
+    lines.append("")
+    lines.append(body.strip())
+    lines.append("")
+    return "\n".join(lines)
+
+
 def export_one(name):
     src = Path(skills_dir) / name
     skill_md = src / "SKILL.md"
@@ -173,6 +336,10 @@ def export_one(name):
 
     parts = []
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    if fmt == "cursor":
+        # Cursor 分支：每条规则一个 .mdc，按主题拆分。
+        # 不拆的话 eng-doc-system 会产出 500+ 行的单条规则，正好踩中官方上限。
+        return export_cursor(name, src, body, fm, ver, title, ref_files, assets, scripts, stamp)
     if fmt == "rules":
         parts.append(f"<!-- 由 portable.sh 从 {name}@{ver} 导出的单文件规则版（{stamp}）。请勿手改。 -->")
         parts.append("")
@@ -245,7 +412,8 @@ def export_one(name):
     return (status, note)
 
 names = sorted(p.name for p in Path(skills_dir).iterdir() if p.is_dir()) if target == "all" else [target]
-print(f"导出格式：{fmt}    输出目录：{out_dir}")
+fmt_label = {"combined": "单文件合集", "rules": "单文件纯规则", "cursor": "Cursor .mdc 目录"}[fmt]
+print(f"导出格式：{fmt}（{fmt_label}）    输出目录：{out_dir}")
 worst = "ok"
 for n in names:
     st, _ = export_one(n)

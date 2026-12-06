@@ -2,6 +2,16 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.22] - 2026-12-06
+
+- Cursor 也能用了：`./scripts/portable.sh all --format cursor` 导出 `.cursor/rules/*.mdc`。
+- **`portable.sh` 新增 `--format cursor`**：产出 `.mdc` 规则**目录**（不是单文件）。三条依据都来自官方规范，写错会静默失效：① 扩展名必须是 `.mdc`——`.cursor/rules/` 下的普通 `.md` 会被 Cursor **静默忽略**、无任何报错；② 单条规则官方建议 ≤500 行，故**按主题拆分**（主体 + 每个 reference 各一条），`eng-doc-system` 整体导出会到 500+ 行，拆后最大 341 行；③ frontmatter 三字段决定触发方式，默认产出「有 description、无 globs、alwaysApply:false」= 智能判断，显式 `--globs` 才切按文件匹配。
+- **新增 `--globs` 参数**：只对 `--format cursor` 生效；用在其他格式直接 rc=2 并说明原因（静默忽略会让用户以为规则按文件生效了，实际仍是智能判断）。
+- **导出目录附 README**：说明怎么装（`cp *.mdc <项目>/.cursor/rules/`）、怎么验证生效、哪些资源未内联。用 `--globs` 或不加，README 会分别解释当前是哪一种触发模式。
+- 回归从 33 项扩到 **49 项**，新增三组断言：规则文件里不得出现 `.md`（否则被静默忽略）、全部 `.mdc` frontmatter 必须被 pyyaml 解析且字段合规、没有任何一条超 500 行。另做反向验证：故意造 707 行的 reference，确认超行检测会 `✗` 且 `rc=1`（否则该检查等于恒真）。
+- **验证**：`verify.sh` 0 错误 0 警告；五套回归 45+63+19+**49**+抢占全过。
+- **未做**：Cursor 的 `alwaysApply: true` 不提供开关——每条常驻规则都在消耗每次对话的上下文，官方也建议控制在极短行数，交给用户按需手改更合适。
+
 ## [repo-v1.1.21] - 2026-12-06
 
 **跨工具可移植：从"只装 WorkBuddy/Trae"变成真正能在各家 AI 助手上跑。**
