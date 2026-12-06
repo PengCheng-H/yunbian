@@ -22,7 +22,15 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前：`eng-doc-system` 1.11.3（工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与依赖/性能/测试有效性三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账）。
+当前收录 3 个 skill（`verify.sh` 会核对这里的版本与各自 `VERSION` 一致）：
+
+| Skill | 版本 | 职责 |
+|-------|------|------|
+| `eng-doc-system` | 1.12.0 | 工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册 |
+| `release-ops` | 1.0.0 | 幂等发版 + 补推分支 + CAS 占号 + 回滚决策 + 灰度放量；被 WORKFLOW S6.5 引用 |
+| `code-review` | 1.0.0 | A/B/C 分级审查 + 四层触角 + 留痕 + G3/G7 门禁意见；被 WORKFLOW S3/S7 引用 |
+
+**skill 边界**：`eng-doc-system` 管落点与工序门禁，另两个管"某类活动怎么做"，靠 `WORKFLOW.md` 引用而非复制方法论——复制即双真源。`code-review` 审单个改动的正确性，`eng-doc-system` 的 S10-R 审跨版本累积腐化，不可互相替代。
 
 ## 2. 目录结构
 
@@ -142,8 +150,12 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 人怎么装、怎么用 | `docs/使用指南-人.md` |
 | AI 怎么加载、怎么触发 | `docs/使用指南-AI.md` |
 | 怎么新增 skill | `docs/新增-skill-规范.md` |
+| 想贡献 / 提 Issue | `CONTRIBUTING.md` + `.github/ISSUE_TEMPLATE/` + `.github/PULL_REQUEST_TEMPLATE.md` |
+| 下一步做什么 / 候选 skill | `ROADMAP.md`（P0–P3 优先级，欢迎投票认领） |
+| 报告漏洞 | `SECURITY.md`（走私有渠道，不开公开 Issue） |
 | 单个 skill 的方法论 | `skills/eng-doc-system/SKILL.md` |
 | 工序流水线方法论 | `skills/eng-doc-system/references/pipeline.md` |
+| verify 红灯怎么查 | `skills/eng-doc-system/references/troubleshooting.md` |
 | 某个 `repo-v*` 对应哪个 skill 版本 | 根目录 `CHANGELOG.md`（按 tag 倒序，每条标注版本变化） |
 
 ## 8. 常见反例（改前对照）

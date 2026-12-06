@@ -51,6 +51,7 @@
 {{#full}}| [config/](./config/) | 配置清单、多环境差异、开关 |{{/full}}
 | [cicd/](./cicd/) | 流水线、发布与回滚 |
 {{#full}}| [help/](./help/) | 内嵌帮助手册源（用户怎么用） |{{/full}}
+{{#full}}| [docsite/](./docsite/) | 在线阅读站点配置（VitePress / MkDocs，站点只读本目录真源） |{{/full}}
 | [versions/](./versions/) | 版本中心（已实现/规划/归档） |
 {{#ui}}| [assets/](./assets/) | 视觉与设计资源（设计稿 / 参考图 / UI Demo / 切图 / 图标 / 字体 / 样机） |{{/ui}}
 | [adoption/00-接入盘点.md](./adoption/00-接入盘点.md) | 存量接入盘点（每个既有文档的去向都记在这里） |

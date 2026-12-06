@@ -2,6 +2,16 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.19] - 2026-12-06
+
+按《芸编-发展与推广规划》的推荐方案逐条执行：补推广门面、修内容真问题、从 1 个 skill 扩到 3 个。
+
+- **`eng-doc-system` 升至 1.12.0**：新增 `assets/doc-kit/docsite/`（VitePress / MkDocs 可执行配置骨架）与 `references/troubleshooting.md`（按症状的 verify 红灯排查手册）；`description` 从 400+ 字压到约 120 字，`SKILL.md` 173 → 147 行回到自身 150 行上限内。三处版本同步，导航版本一致性检查全绿。
+- **新增 skill `release-ops` 1.0.0**：从本仓库 `release.sh` / `push-main.sh` / `version-claim.sh` 的真实踩坑抽取，含幂等发版、补推分支、CAS 占号三个可移植脚本骨架与回滚/灰度/版本语义方法论；被 WORKFLOW S6.5 引用。
+- **新增 skill `code-review` 1.0.0**：补 G3/G7 门禁"有人确认但没规定怎么审"的缺口，含 A/B/C 分级、四层可执行触角、审查留痕与门禁意见模板；被 WORKFLOW S3/S7 引用。与 S10-R 跨版本审查互补不重叠。
+- **推广门面**：补 `LICENSE`(MIT)、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、`ROADMAP.md`、三类 Issue 模板与 PR 模板；修正 README 的"15 类文档/版本中心重复"为 16 类，README 与 AGENTS.md 完成三 skill 导航与版本标注。
+- **验证**：`verify.sh` 0 错误 0 警告；三套回归 45+23+19 全过；端到端 init+verify 0 错误、0 孤儿、docsite 三文件生成正常；新增脚本均通过 bash -n。
+
 ## [repo-v1.1.18] - 2026-12-06
 
 - **新增 `scripts/push-main.sh`**：发版后补推 main 分支。release.sh 只推 tag、不推分支，repo-v1.1.17 发版后 origin/main 落后一个提交，靠手工补推。本脚本幂等、绝不 force push、远端领先或分叉时报错不推、推完校验远端指向本地 HEAD，支持 `--dry-run` / `--remote` / `--branch`。

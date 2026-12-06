@@ -1,7 +1,7 @@
 ---
 name: eng-doc-system
-version: 1.11.3
-description: 为一个既有或新建软件项目建立一套独立的、软件工程风格的文档体系（docs/ 目录）与运行期交付流水线，包括存量项目接入（既有文档盘点与判废、业务流程与代码功能反推）、agent 边界规则、人机协同工序地图（S0–S10 + 提交工序 + **S10-R 周期审查**、四道人门禁 + CI）、PRD、Design、架构、视觉方案（设计令牌/组件状态/图表与无障碍规范）、视觉资源目录（设计稿/参考图/UI Demo/切图/图标/字体/样机，含小程序包体积与多倍图等载体硬约束）、测试与**测试有效性体检（变异抽验）**、**跨版本审查体系（触发判据/审核台账/触角/报告模板）**、**依赖与供应链基线、性能基线漂移**、人机协作备忘录、阻塞清单、版本归档与计划（含**版本号抢占注册表**：多会话/多 Agent 并行时先在共享远端占号再动工，避免抢同一个 tag）、CI/CD、配置清单、内嵌 Markdown 帮助手册与版本中心，并支持嵌入已有项目、在线阅读、对接飞书/Notion 等知识库；支持按项目形态（涉界面 / 纯后端 CLI SDK）与规模（full / lite）裁剪生成范围。当用户要求"给项目补文档/给老项目梳理文档/建立文档规范/沉淀 AI 协作规则/搭知识库/文档体系/AGENTS.md/版本归档/编排研发流程/规定界面视觉与图表规范/定期全面审查（文档、用例、测试、断言、代码质量、性能、逻辑隐患）"或需要在多会话/多 Agent 并行时不抢同一个版本号与 tag 时使用本 skill。
+version: 1.12.0
+description: 为软件项目建立工程文档体系与人机协同交付流水线：单一真源、AGENTS 边界、S0–S10 工序、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。触发：补文档、梳理老项目文档、建文档规范、AGENTS.md、编排研发流程、定期审查、不抢 tag。
 agent_created: true
 ---
 
@@ -23,23 +23,9 @@ agent_created: true
 - 用户要求文档能"在线阅读"或"沉淀到飞书/Notion/语雀等知识库"。
 - 用户询问"软件工程该怎么组织项目文档"并要求落地。
 
-## 版本自检（每次会话首次使用本 skill 前跑一次）
+## 版本自检（每次会话首次使用时跑一次）
 
-本 skill 装到项目或用户目录后是一份**静态副本**：`install.sh` 复制完即与仓库脱钩，加载时不会联网、不比版本。所以开工前先跑一次自检，避免拿旧版框架产出旧版骨架（历史上副本曾落后三个版本而无人察觉）：
-
-```bash
-bash <本 skill 目录>/scripts/skill_selfcheck.sh --quiet
-```
-
-判定与动作：
-
-- **无输出（退出码 0）**：已是最新、24 小时内已确认无更新、或查不到上游（离线/无来源仓库）。**直接继续，不必追问**。
-- **有输出（退出码 10）**：副本落后。把输出原样转告用户（副本版本 → 上游版本、变更级别、更新命令），然后**继续用当前版本完成任务**——不要为等更新中断。更新后需新开会话才加载新版。
-- **提示标注 `MAJOR`**：边界与产物可能不兼容，告诉用户更新前先看 `CHANGELOG.md` 的 BREAKING 说明。
-
-硬规则：**本脚本只提示，绝不自动修改任何文件**。更新必须由用户执行（`./scripts/install.sh <name>`）。副本不在 git 版本管理下，`rsync --delete` 覆盖后本地定制无法恢复，且会话中途换规则会让前后产物自相矛盾。
-
-可用参数：`--quiet`（给 agent 用，只输出结论）、`--offline`（不联网）、`--force`（忽略 24 小时缓存）。同一会话只跑一次。
+副本是静态的，加载时不比版本。先跑一次自检，避免拿旧版骨架产出（历史上副本曾落后三个版本无人察觉）：`bash <skill目录>/scripts/skill_selfcheck.sh --quiet`。无输出（0）直接继续；退出 10 则把输出转告用户后**继续用当前版本**——更新由用户执行 `./scripts/install.sh <name>`，需新开会话才加载新版；标 `MAJOR` 先看 CHANGELOG 的 BREAKING。**脚本只提示不改文件**（副本不在 git 下，覆盖后定制不可恢复）。参数 `--quiet` / `--offline` / `--force`，同一会话只跑一次。
 
 ## Core Principles（贯穿全部产物，不可违背）
 
@@ -77,22 +63,9 @@ bash <本 skill 目录>/scripts/skill_selfcheck.sh --quiet
 
 完整目录树与单一真源矩阵：`references/doc-system-map.md`。
 
-## 运行期工序（装好之后每个诉求怎么跑）
+## 运行期工序（装好之后）
 
-初始化只做一次；之后每个诉求按生成的 `docs/WORKFLOW.md` 走 11 阶段 + 1 道提交工序 + 1 个分支：
-
-```
-S0 人写备忘录 → S1 澄清立项(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
-→ S5 计划(G5 就绪门) → S6 编码 → S6.5 提交·打tag·推送 → S7 测试(CI) → G7 发布门
-→ S8 部署(人工确认) → S9 归档同步 → S10 双闭环回流（命中累积判据则升级为 S10-R 周期审查）
-```
-
-- **四道人门禁**（G1/G3/G5/G7，人决策 + 必留痕）+ **一道机器门禁**（CI，红灯直接打回 S6）。
-- **两条旁路**：热修快速通道（P0 止血 → 最小热修 → 事后回流 S9）、复盘经验回流（回写 AGENTS.md 反例 / audit 基线 / 本 skill 模板）。
-- **S6.5 不可省**：每个可发布单元有且只有一个 tag；功能 `vX.Y.Z` 与纯文档 `docs-vX.Y.Z` 分离号段；commit + tag 推送到全部远端并核验一致。
-- **S10-R 是 S10 的分支，不新增 S 编号**：所有门禁都是单版本视角，看不出累积型腐化（同类 bug 换位置又出现、测试全绿但断言不住、依赖落后两个大版本、每版慢 3%）。所以 S10 第一步先判累积量——四类信号（版本数 / 提交量 / 代码增量 / 时间兜底）OR 任一命中，或任一强制信号（P0 事故 / 高危 CVE / 负责人变更 / 存量接入完成 / ≥180 天），本次复盘即升级为周期审查。
-
-完整方法论、门禁留痕、DoR/DoD、反模式与定制字段见 `references/pipeline.md`；周期审查的触发判据、锚点算法、三档深度与触角清单见 `references/audit-cycle.md`。
+初始化一次；之后每个诉求按生成的 `docs/WORKFLOW.md` 走：S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计 → S5 计划(G5) → S6 编码 → S6.5 提交·打tag·推送 → S7 测试(CI) → G7 发布门 → S8 部署(人工确认) → S9 归档 → S10 双闭环。四道人门禁（G1/G3/G5/G7，留痕）+ 一道机器门禁，热修旁路 + 经验回流；S6.5 每个可发布单元仅一个 tag（功能 vX.Y.Z / 纯文档 docs-vX.Y.Z 分号段）并推送全部远端核验。S10 先判累积量：四类信号（版本数/提交量/代码增量/时间）OR 或强制信号（P0 事故/高危 CVE/负责人变更/存量接入/≥180 天）命中，即升级 S10-R 周期审查（不新增 S 编号）。细节见 `references/pipeline.md` 与 `references/audit-cycle.md`。
 
 ## Workflow（初始化，按顺序执行）
 
@@ -143,7 +116,7 @@ S0 人写备忘录 → S1 澄清立项(G1) → S2 PRD → S3 设计(G3) → S4 �
 
 ### Step 6 — 在线阅读与知识库（按需）
 - 应用内嵌：按 `assets/doc-kit/help/README.md` 接入 markdown-it + glob 渲染，章节目录用 `config.ts` 元数据。
-- 独立站点：按 `references/online-reading.md` 生成 `docs-site/` 配置。
+- 独立站点：按 `references/online-reading.md` 选型，直接用 `assets/doc-kit/docsite/` 的 VitePress / MkDocs 配置骨架（只读 `docs/` 真源）。
 - 飞书同步：按 `references/knowledge-base.md` 与 `scripts/sync_feishu.py` 做单向"生成覆盖"，绝不双向 diff。
 
 ### Step 7 — 验收
@@ -162,7 +135,8 @@ S0 人写备忘录 → S1 澄清立项(G1) → S2 PRD → S3 设计(G3) → S4 �
 - `references/visual-spec.md` — **视觉方案规定层**：令牌分层（primitive→semantic→component）、组件九态矩阵、图表选型与数字格式、无障碍硬指标、响应式退化、视觉验收清单与反例。对应 `design/05-视觉方案.md` 模板与审查维度 D5。
 - `references/online-reading.md` — 三种在线阅读方案的对比与落地（内嵌 / VitePress / MkDocs）。
 - `references/knowledge-base.md` — 飞书/Notion/语雀/Confluence 集成方案、权限坑、单向同步原则。
-- `assets/doc-kit/` — 可直接复制到目标项目的全部文档模板（含占位符）。
+- `references/troubleshooting.md` — **verify 红灯排查**：错误 vs 警告、孤儿文档、版本漂移、浅克隆、模板断链、体量超标各怎么查，按症状给可执行命令。
+- `assets/doc-kit/` — 可直接复制到目标项目的全部文档模板（含占位符），含 `docsite/` 在线站点（VitePress/MkDocs）骨架。
 - `scripts/init_doc_system.py` — 一键生成文档骨架；`--audit` 为只读摸底（存量项目 A1，输出盘点草稿，不写盘）。
 - `scripts/sync_feishu.py` — 飞书知识库单向同步脚本骨架（需用户填 app id/secret 与 space id）。
 - `scripts/verify_doc_system.py` — 验收检查脚本。

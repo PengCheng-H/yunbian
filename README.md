@@ -13,7 +13,11 @@
 
 | Skill | 版本 | 一句话 | 适用 |
 |-------|------|--------|------|
-| [eng-doc-system](./skills/eng-doc-system/) | 1.11.3 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账** | 任何有代码、要长期维护的项目 |
+| [eng-doc-system](./skills/eng-doc-system/) | 1.12.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册** | 任何有代码、要长期维护的项目 |
+| [release-ops](./skills/release-ops/) | 1.0.0 | 工程发版操作：**幂等打 tag + 补推分支 + 版本号抢占（CAS）+ 回滚决策 + 灰度放量 + 变更单**；从真实踩坑抽取的可移植脚本骨架 | 任何要发版、或有多 Agent 并行抢号的仓库 |
+| [code-review](./skills/code-review/) | 1.0.0 | 代码审查方法：**A/B/C 分级审查深度 + 四层可执行触角 + 审查留痕 + G3/G7 门禁意见**；补"有人确认但没规定怎么审"的缺口 | 走 PR 门禁、审查标准不一致的团队 |
+
+> **skill 之间怎么配合**：`eng-doc-system` 管"信息放哪、工序怎么走、何时门禁"；`release-ops` 与 `code-review` 管"某类活动具体怎么做"，在生成的 `docs/WORKFLOW.md` 对应阶段（S6.5 / S3、S7）被引用，方法论不复制进模板——避免双真源。`code-review` 审单个改动，`eng-doc-system` 的 S10-R 审跨版本累积腐化，两者互补。
 
 ---
 
@@ -90,7 +94,12 @@ cd /path/to/your-project
 yunbian/                          # 仓库根（本项目）
 ├── README.md                     # 本文件：总览与快速上手
 ├── AGENTS.md                     # 给 AI：在本仓库工作 / 新增 skill 的规范
-├── CHANGELOG.md                  # 仓库级变更记录
+├── CHANGELOG.md                  # 仓库级变更记录（tag↔版本唯一真源）
+├── LICENSE                       # MIT 许可证
+├── CONTRIBUTING.md               # 贡献路径与本地验收清单
+├── CODE_OF_CONDUCT.md            # 贡献者行为准则
+├── SECURITY.md                   # 漏洞报告渠道与响应约定
+├── ROADMAP.md                    # 候选 skill 优先级（P0–P3）
 ├── docs/
 │   ├── 使用指南-人.md             # 详细：安装、初始化、日常使用、升级、排错
 │   ├── 使用指南-AI.md             # AI 加载与执行规范、触发条件、边界
@@ -101,9 +110,12 @@ yunbian/                          # 仓库根（本项目）
 │   ├── install.sh                # 安装 skill 到用户级或项目级（并写 .install.json 记录来源）
 │   ├── verify.sh                 # skill 包自检（结构、frontmatter、模板内部链接）
 │   ├── release.sh                # 幂等的打 tag + 推送（可重复执行，不报 already exists）
-│   └── test-release.sh           # release.sh 的回归测试（本地 bare 仓库，不碰网络）
-└── .github/workflows/
-    └── verify.yml                # CI 门禁：自检 + 端到端生成（ubuntu / macOS 双跑）
+│   ├── push-main.sh              # 发版后补推 main（幂等、不 force push）
+│   └── test-*.sh                 # 各脚本回归测试（本地 bare 仓库，不碰网络）
+└── .github/
+    ├── ISSUE_TEMPLATE/           # bug / 新能力 / 使用经验 三类模板
+    ├── PULL_REQUEST_TEMPLATE.md  # PR 验收清单
+    └── workflows/verify.yml      # CI 门禁：自检 + 端到端生成（ubuntu / macOS 双跑）
 ```
 
 **设计原则**：每个 skill 目录**自包含**——`SKILL.md` 是入口，`references/` 是方法论，`assets/` 是可复制模板，`scripts/` 是自动化。不跨 skill 依赖，复制一个目录就能用。
@@ -170,7 +182,7 @@ tag 消息默认取自 `CHANGELOG.md` 对应 `[repo-vX.Y.Z]` 条目：标题只�
 它解决五类问题：
 
 **① 文档往哪放、谁是真源**
-15 类文档（AGENTS 边界 / WORKFLOW 工序 / 接入盘点 / PRD / Design / 架构 ADR / 测试 / 审查体系 / note / blockers / 版本中心 / 配置 / CI-CD / 帮助手册 / 版本中心）各有唯一落点，`docs/versions/README.md` 一张"信息 → 真源 → 读者"分工表杜绝双真源。Design 之下另有 `05-视觉方案.md`：色值/字号/间距/组件九态/图表规则收口一处，不让视觉约定散落在各专题里。
+16 类文档（AGENTS 边界 / WORKFLOW 工序 / 接入盘点 / PRD / Design / 架构 ADR / 测试 / 审查体系 / note / blockers / 版本文档 / 版本中心 / 配置 / CI-CD / 帮助手册 / 视觉与设计资源）各有唯一落点，`docs/versions/README.md` 一张"信息 → 真源 → 读者"分工表杜绝双真源。Design 之下另有 `05-视觉方案.md`：色值/字号/间距/组件九态/图表规则收口一处，不让视觉约定散落在各专题里。
 
 **图形化项目另有一套资源目录**（第 16 类）：`docs/assets/` 下分 `design-src`（设计稿源）/ `reference`（参考图与竞品截图）/ `ui-demo`（原型与视觉走查）/ `export`（切图与多倍图，再按 `web/miniprogram/android/ios` 分层）/ `icons` / `fonts` / `mockups`，`docs/versions/assets/` 按版本归档上线截图。不只给名字，还带**载体硬约束**：微信小程序主包 ≤ 2MB 且不支持 SVG、前端要 @1x/2x/3x、Android 密度桶、iOS @3x。每个子目录都有 `README.md` 占位——空目录 git 不跟踪，靠占位文件才真正落地。
 
@@ -222,4 +234,7 @@ S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 | 第一次用 | [docs/使用指南-人.md](./docs/使用指南-人.md) |
 | AI 助手 | [AGENTS.md](./AGENTS.md) + [docs/使用指南-AI.md](./docs/使用指南-AI.md) |
 | 想加新 skill | [docs/新增-skill-规范.md](./docs/新增-skill-规范.md) |
-| 看变更 | [CHANGELOG.md](./CHANGELOG.md) |
+| 想贡献 | [CONTRIBUTING.md](./CONTRIBUTING.md) · [ROADMAP.md](./ROADMAP.md) · [行为准则](./CODE_OF_CONDUCT.md) |
+| 报告漏洞 | [SECURITY.md](./SECURITY.md)（私有渠道，勿开公开 Issue） |
+| verify 红灯怎么查 | [troubleshooting.md](./skills/eng-doc-system/references/troubleshooting.md) |
+| 看变更 / tag↔版本 | [CHANGELOG.md](./CHANGELOG.md) |

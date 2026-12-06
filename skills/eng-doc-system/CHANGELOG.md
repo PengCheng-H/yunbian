@@ -4,6 +4,17 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [1.12.0] - 2026-12-06
+
+### 新增：在线阅读站点骨架与故障排查手册
+
+- 新增 `assets/doc-kit/docsite/`：VitePress（`vitepress.config.mts`）与 MkDocs（`mkdocs.yml`）两份可直接用的配置骨架，附 `docsite/README.md` 选型与落地步骤。此前 `references/online-reading.md` 只讲方法论、无可复制产物；现在站点只读 `docs/` 真源，绝不在站点侧二次编辑。模板已挂进项目 `docs/README.md` 导航，`verify` 全绿无孤儿。
+- 新增 `references/troubleshooting.md`：按症状给出可执行排查命令——错误 vs 警告的退出码差异、模式/形态不一致导致的假缺文件、孤儿文档四选一、版本漂移的 `--force` vs 手工补建、浅克隆 `--unshallow`、模板断链（含反引号引用）、体量按 token 而非行数判断，附反模式表。
+
+### 修正：入口瘦身与自身规范对齐
+
+- `description` 从 400+ 字压到约 120 字，只留触发关键词，细节回正文；`SKILL.md` 从 173 行降到 147 行，回到《新增-skill-规范》的 150 行上限内。版本自检与运行期工序两段压缩为正文指针，方法论仍在 `references/`。
+
 ## [1.11.3] - 2026-12-06
 
 ### 修正：导航文档版本漂移不受 CI 保护
