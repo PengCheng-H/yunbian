@@ -172,7 +172,8 @@ yunbian/                          # 仓库根（本项目）
 │   ├── 使用指南-人.md             # 详细：安装、初始化、日常使用、升级、排错
 │   ├── 使用指南-AI.md             # AI 加载与执行规范、触发条件、边界
 │   ├── 新增-skill-规范.md         # 多 skill 扩展：目录结构、命名、验收
-│   └── 跨工具适配矩阵.md           # 逐宿主路径/坑/验证状态，含来源（判断"能否装到我的 AI"看这里）
+│   ├── 跨工具适配矩阵.md           # 逐宿主路径/坑/验证状态，含来源（判断"能否装到我的 AI"看这里）
+│   └── 8家实测清单.md              # 实测证据：哪家客户端自证加载、哪家只验落点
 ├── skills/
 │   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
 ├── scripts/
@@ -305,6 +306,7 @@ S0 备忘录 → S1 澄清(G1) → S2 PRD → S3 设计(G3) → S4 测试设计
 | AI 助手 | [AGENTS.md](./AGENTS.md) + [docs/使用指南-AI.md](./docs/使用指南-AI.md) |
 | 想加新 skill | [docs/新增-skill-规范.md](./docs/新增-skill-规范.md) |
 | 想知道能不能装到我的 AI 上 | [docs/跨工具适配矩阵.md](./docs/跨工具适配矩阵.md)（逐家路径 / 坑 / 验证状态） |
+| 想看实测证据、谁验到什么程度 | [docs/8家实测清单.md](./docs/8家实测清单.md)（哪家做到客户端自证、哪家只验落点） |
 | 想贡献 | [CONTRIBUTING.md](./CONTRIBUTING.md) · [ROADMAP.md](./ROADMAP.md) · [行为准则](./CODE_OF_CONDUCT.md) · [路线图讨论](https://github.com/PengCheng-H/yunbian/issues/1) |
 | 报告漏洞 | [SECURITY.md](./SECURITY.md)（私有渠道，勿开公开 Issue） |
 | verify 红灯怎么查 | [troubleshooting.md](./skills/eng-doc-system/references/troubleshooting.md) |
