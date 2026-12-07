@@ -59,6 +59,64 @@ skills/<name>/
 4. **不跨 skill 依赖**：一个 skill 目录复制走就能独立工作。
 5. **中文交付**：文档默认简体中文；代码/命令/字段名用英文。
 
+## 3.5 分支与发版线路（本仓库自己的拓扑）
+
+> 这一节回答「代码从改到发布沿哪条边流动」。方法论的通用形态在 `env-promotion` skill 里，这里只写**芸编实际采用的那一条**，不放通用论述——复制方法论即双真源。
+
+**选型结论：trunk-based，单条长命分支 `main`。**
+
+理由是**部署能力决定线路**，而不是偏好。本仓库的产物是 skill 包，不是跑在服务器上的服务：`.github/workflows/` 只有 `verify.yml`（校验）与 `release-meta.yml`（建 Release），**没有测试环境、没有预发、没有生产部署**。既然没有任何环境去消费 `develop` / `release` 分支，套简化 GitFlow 只会凭空多出两条长期不同步的空转分支——那正是历史上"tag 和 main 看着不一条线"的温床。
+
+### 分支职责
+
+| 分支 | 生命周期 | 用途 | 谁能推 |
+|---|---|---|---|
+| `main` | 永久 | 唯一真源，**任意提交都可发布** | 只经 PR 合并；不允许直接 commit |
+| `feat/<主题>` | ≤3 天 | 单个改动 | 作者自行推 |
+| `fix/<主题>` | ≤1 天 | 缺陷修复 | 作者自行推 |
+| `docs/<主题>` | ≤1 天 | 纯文档 | 作者自行推 |
+
+- 一律**从 `main` 切出**，向 `main` 合回。不建 `develop`、不建 `release/*`、不建 `hotfix/*`——没有环境承载它们。
+- **短命**是硬要求：超过 3 天说明改动该拆，或这条线走错了。并行任务用 `parallel-work` 开独立 worktree，不要让两条线在同一工作区交替改。
+- 分支名与 `parallel-work` 的台账 topic 保持一致，便于 `task-worktree.sh status` 对上号。
+
+### 合并线路
+
+```
+feat/xxx ──PR──> 四道门禁 ──squash──> main ──release.sh──> tag repo-vX.Y.Z ──> Release
+```
+
+**一律 squash 合并**，理由：本仓库的 `CHANGELOG` 是发版真源，一个 tag 对应一条可读的变更；若保留分支上的 WIP 提交，历史会被"修个错字""再补一下"淹没，`git log` 失去追溯价值。squash 后一个提交 = 一个完整意图 = 一条 CHANGELOG 条目。
+
+**不 rebase 已推送的 `main`**，不改写公共历史。
+
+### 门禁（合并前必须全绿）
+
+1. `./scripts/verify.sh` — 0 错 0 警
+2. `./scripts/test-install.sh` — 全过（改 `install.sh` 时还需反向验证断言会红）
+3. `python3 scripts/verify-changelog.py` — 通过
+4. CI `verify` 工作流 — 绿
+
+> **准入先于合并**：门禁在 PR 阶段跑完，不是合进 `main` 之后再补。`main` 恒可发是这条线路的前提，合并后才发现红灯等于把不可发布状态写进了主线。
+
+### tag 与版本
+
+- tag 必须是 **annotated**，一律用 `./scripts/release.sh`（幂等，禁止手写 `git tag -a`）。
+- **tag 打在承载变更的那个提交上**，不要单独为发版再补一个"只改 CHANGELOG"的提交后打 tag。反例：`repo-v1.1.27` 打在 `5211de8`（内容仅 CHANGELOG），从图上看就像 tag 飘在代码之外。
+  - 正确做法：功能提交里**同时**写 `CHANGELOG` 条目与 `VERSION`，一次提交同时承载代码与记录，tag 落在此提交。
+- **版本号只增不跳**，且每次递增都要有对应 tag。历史遗留的 `v1.1.7/8/9` 断档是当时三次改动攒成一次提交所致，已在 `CHANGELOG` 申明，**不补标**（补标会让三个 tag 指向同一提交，更乱）。
+- 已发布的 tag **永不移动、永不复用**；发错了就往前发新版本。
+
+### 看得懂历史的两个提醒
+
+`git tag --sort=creatordate`（GitHub Tags 页用的排序）与提交拓扑顺序**不是一回事**。要判断 tag 相对于 `main` 的位置，用拓扑而非时间：
+
+```bash
+git log --graph --oneline --decorate -15          # 看结构
+git rev-list --count <tag>^{}..main               # tag 落后 main 几个提交
+git merge-base --is-ancestor <tag>^{} main && echo "在主线内"   # 是否祖先
+```
+
 ## 4. 常用命令
 
 ```bash
@@ -106,6 +164,8 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 6. 若改了 `references/` 或 `SKILL.md` 正文，跑 `./scripts/portable.sh <name>` 确认单文件导出仍成文（标题层级、附录、未内联清单）；动到会被 Cursor 使用的 skill 时，再加跑 `--format cursor` 确认 `.mdc` frontmatter 可解析且无单条超 500 行。
 7. **改动任何宿主的落点路径时，必须同步三处**：`install.sh` 的 `dest_root()`、`test-install.sh` 的落点断言、`docs/跨工具适配矩阵.md` 的对照表。三处不一致等于自造双真源——矩阵说一套、脚本做一套，而**装错目录是静默失效**（无报错、看起来一切正常）。加新宿主时同样三处一起改。
 8. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
+   - **tag 落在承载变更的提交上**（见 §3.5）：`CHANGELOG` 条目与 `VERSION` 要和本次改动**同一个提交**，不要为发版单独补一个纯文档提交再打 tag。
+   - 走 PR 时用 squash 合并，保证 `main` 上每个提交对应一条 `CHANGELOG` 条目。
 9. **CHANGELOG 条目必须在打 tag 前写好**，它不只是给人看的记录：tag 消息、Release 正文都从它派生。标题写成 `## [repo-vX.Y.Z] - YYYY-MM-DD`（缺方括号或破折号会让派生逻辑静默取空），条目倒序，每节至少一条 `- `。校验：`python3 scripts/verify-changelog.py`。
    - 故意不打 tag 的条目（历史特例如 `v1.1.7/8/9`）必须在正文用引用行 `> 本条未单独打 tag…` 申明去向，否则校验报错——「忘了打」和「故意不打」不能都叫沉默。
    - 推 tag 后 `release-meta.yml` 会自动建 Release，**不必也不应手工建**；要改正文就改 CHANGELOG 再重跑 workflow，它幂等更新。

@@ -143,10 +143,42 @@ for d in "$SKILLS_DIR"/*/; do
   done
 done
 
+# 4c. 本仓库自己的分支线路必须写在 AGENTS.md 里，且包含关键要素。
+# 为什么加这条：§3.5 是「代码沿哪条边走到发布」的唯一真源，但它只是文本，
+# 被删掉或改写成「简化 GitFlow」时不会有任何报错——正是本仓库反复强调的
+# 静默失效。这里只断言**要素存在**，不比对全文（全文比对会把每次措辞优化
+# 都变成红灯，最终没人维护断言）。
+echo ""
+echo "== 分支线路定义 =="
+BR_AGENTS="$REPO_ROOT/AGENTS.md"
+if [ ! -f "$BR_AGENTS" ]; then
+  fail "AGENTS.md 不存在"
+else
+  if grep -q "分支与发版线路" "$BR_AGENTS"; then
+    ok "AGENTS.md 含「分支与发版线路」小节"
+  else
+    fail "AGENTS.md 缺「分支与发版线路」小节（§3.5 是线路的唯一真源，不可缺）"
+  fi
+  for kw in "trunk-based" "squash" "annotated"; do
+    if grep -q -- "$kw" "$BR_AGENTS"; then
+      ok "线路定义含要素：$kw"
+    else
+      fail "线路定义缺要素：${kw}（拓扑/合并方式/tag 类型三者缺一，规则就不完整）"
+    fi
+  done
+  # 反向断言：明确禁止的长命分支不该被"加回来"却无人察觉。
+  # 允许在表格或说明里提到这些名字（用于解释"为什么不建"），
+  # 但不得出现在「分支职责」表的首列（那意味着它成了一条实际在用的分支）。
+  if awk '/^### 分支职责/,/^### 合并线路/' "$BR_AGENTS" | grep -qE '^\| `(develop|release/|hotfix/)'; then
+    fail "分支职责表里出现了 develop/release/hotfix（本仓库无环境承载，应为 trunk-based 单主线）"
+  else
+    ok "分支职责表未引入 develop/release/hotfix 长命分支"
+  fi
+fi
+
 # 5. 模板内部链接（.tpl 之间）
 echo ""
-echo "== 模板内部链接 =="
-python3 - "$SKILLS_DIR" <<'PY'
+echo "== 模板内部链接 =="python3 - "$SKILLS_DIR" <<'PY'
 import os, re, sys
 skills_dir = sys.argv[1]
 bad = 0

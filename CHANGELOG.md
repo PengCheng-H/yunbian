@@ -2,6 +2,15 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.29] - 2026-12-07
+
+- **统一本仓库自己的分支与发版线路**：`AGENTS.md` 新增 §3.5「分支与发版线路」。此前 `AGENTS.md` 只定义了发版的**命令**（`release.sh`、`push-main.sh`），从没回答「代码从改动到发布沿哪条边流动」——分支模型那格在 `pipeline.md` 里长期只是占位符。结论：**trunk-based，单条长命分支 `main`**，理由是**部署能力决定线路**——本仓库只有 `verify.yml` 与 `release-meta.yml`，无测试/预发/生产环境，`develop` / `release/*` 没有任何环境去消费，只会多出两条长期不同步的空转分支。
+- **说清三种「看着不在一条线」的真实成因**（用户反馈的现象）：① `repo-v1.1.7/8/9` 版本号断档（当时三次改动攒成一次提交）；② GitHub Tags 页按 tag **创建时间**排序，与提交拓扑顺序不是一回事；③ tag 打在纯 `CHANGELOG` 提交上（如 `v1.1.27` → `5211de8`），从图上像飘在代码外。**结论是不用改历史**：27 个 tag 全部是 `main` 祖先、38 个提交零 merge，拓扑本身没有分叉，改历史只会制造新的不一致。
+- **补两条新规矩**：`CHANGELOG` 条目与 `VERSION` 必须与本次改动**同一个提交**（tag 才落在承载变更的提交上，不再单独补纯文档提交）；合并一律 **squash**，保证 `main` 上一个提交对应一条 `CHANGELOG` 条目。
+- **`verify.sh` 新增线路门禁**（4c）：断言 `AGENTS.md` 含该小节，且含 `trunk-based` / `squash` / `annotated` 三要素；反向断言「分支职责表里不得出现 `develop` / `release/` / `hotfix/`」。做了正反两向验证——删整节报 3 错、改回简化 GitFlow 并加 `develop` 报 2 错、还原后 0 错 0 警。
+- **顺手修一个老坑**：新断言里 `$kw（` 的全角括号被 bash 吞进变量名，`set -u` 下报 `unbound variable` 而非预期的错误信息（rc 从 1 变 137）。已改 `${kw}`——这是本仓库第四次踩同一个坑，`install.sh` 与两个测试脚本里的注释都记过。
+- **验证**：`verify.sh` 0 错 0 警；install / portable / release / push-main / version-claim / changelog 六套回归全过。
+
 ## [repo-v1.1.28] - 2026-12-07
 
 - **修 `install.sh` 的 Trae 落点缺陷**：`--host trae` 原先写死用户级 `~/.trae/skills`，而 Trae 国内版读的是 `~/.trae-cn/skills`。在只装国内版的机器上，命令 **rc=0、打出 "installed"**，文件却落到 IDE 永远不看的位置——静默失效，比报错更危险。现改为按本机版本探测（存在 `~/.trae-cn` 即落 `~/.trae-cn/skills`，否则 `~/.trae/skills`）；项目级不受影响，两家同为 `<项目>/.trae/skills`。此路径规则由 Trae 自带 `skill-creator` 文档明确印证（"CN → `~/.trae-cn/skills`"、"Project skills are always `<workspaceFolder>/.trae/skills/`, including on CN"）。
