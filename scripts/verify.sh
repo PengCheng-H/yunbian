@@ -444,6 +444,32 @@ grep -q "$MARK" "$UI_TMP/keep/docs/assets/icons/README.md" 2>/dev/null \
   || fail "填过内容的 assets 子文件被删了（整目录 rmtree，未逐文件判定）"
 
 
+# 「不适用就删掉」的载体目录（ios / android / miniprogram）必须被当作**合规表达**，
+# 不能当成"缺文件"。模板明写要删，校验器却报"缺文件/断链"并建议重跑 init——
+# 而重跑 init 恰好会把目录建回来，与文档正相反。照文档做被工具骂、照工具做违背文档，
+# 人只能二选一。反向验证：删 web/（真必备）仍须报警，否则说明豁免范围过大。
+echo "== 删掉不适用载体目录不被当成缺文件 =="
+mkdir -p "$UI_TMP/carrier" && python3 "$INIT" "$UI_TMP/carrier" --name 演示 >/dev/null 2>&1 \
+  || fail "载体裁剪场景 init 失败"
+[ -d "$UI_TMP/carrier/docs/assets/export/ios" ] || fail "载体裁剪场景前提不成立（未生成 ios/）"
+rm -rf "$UI_TMP/carrier/docs/assets/export/ios" \
+       "$UI_TMP/carrier/docs/assets/export/android" \
+       "$UI_TMP/carrier/docs/assets/export/miniprogram"
+_carrier_out="$(python3 "$VERIFY" "$UI_TMP/carrier" 2>&1 || true)"
+printf '%s' "$_carrier_out" | grep -qE '缺 [0-9]+ 个文件|可能上次 init 被中断' \
+  && fail "删掉不适用载体目录后仍被当成缺文件（会诱导重跑 init 把目录建回来，与模板'不适用就删掉'相反）" \
+  || ok "删掉 ios/android/miniprogram 不再报缺文件"
+printf '%s' "$_carrier_out" | grep -q '断链' \
+  && fail "删掉不适用载体目录后出现断链报警（应为豁免，否则逼人把目录建回来）" \
+  || ok "指向已删载体目录的链接不作为断链"
+
+# 反向：豁免不能过宽——web/ 是真必备，删了必须报警
+rm -rf "$UI_TMP/carrier/docs/assets/export/web"
+python3 "$VERIFY" "$UI_TMP/carrier" 2>&1 | grep -qE '缺 [0-9]+ 个文件' \
+  && ok "删掉必备的 export/web/ 仍会报警（豁免范围没有过大）" \
+  || fail "删掉必备的 export/web/ 不报警——豁免范围过宽，会放过真正的缺文件"
+
+
 # 这类漏网单看目录存不存在查不出来——文件都在，只是内容还在描述一套不存在的落点。
 if printf '%s' "$(grep -hE '^\| S3 |^\| S9 |S3 技术设计|G3 设计门' \
      "$UI_TMP/noui/docs/README.md" "$UI_TMP/noui/docs/WORKFLOW.md" 2>/dev/null)" \

@@ -189,6 +189,22 @@ ASSET_DIRS_LITE_SKIP = {
     "docs/versions/assets/README.md",
 }
 
+# 「不适用就删掉」的载体目录——**删掉是合规表达，不是缺文件**。
+#
+# 模板 `assets/export/README.md` 明写：「项目不用某载体就把对应子目录删掉——
+# 留空壳只会让人以为漏了」。但校验器原来把这几个目录当成「必备产物」，
+# 于是照文档做的人会收到「缺 3 个文件……重跑 init 即可补齐」——
+# **而重跑 init 恰好会把目录重新建出来**，与文档正相反。
+#
+# 这个矛盾的代价不是一条警告，是让人在「信文档」和「信工具」之间二选一。
+# 实测来源：一个只交付浏览器前端的项目按文档删掉 ios/android/miniprogram 后，
+# verify 报「可能上次 init 被中断」，并同时报 3 条断链。
+CARRIER_OPTIONAL_DIRS = (
+    "docs/assets/export/android/",
+    "docs/assets/export/ios/",
+    "docs/assets/export/miniprogram/",
+)
+
 # 运行期工序的最低结构要求：键=检查项，值=判定函数
 WORKFLOW_CHECKS = {
     "S0–S10 全阶段": lambda t: all(f"S{i}" in t for i in range(11)),
@@ -360,6 +376,7 @@ def check_manifest(root: Path, problems: list[str], warnings: list[str]) -> None
         # 列出按当前 skill 能力应该存在、但项目里确实没有的产物
         expected = expected_from_kit(mode, ui)
         missing = sorted(rel for rel in expected if not (root / rel).exists())
+        missing = _drop_carrier_optional(missing)
         if missing:
             shown = missing[:12]
             msg += (f"\n    缺 {len(missing)} 个当前版本应有的文件"
@@ -375,12 +392,22 @@ def check_manifest(root: Path, problems: list[str], warnings: list[str]) -> None
     # 同一版本但少文件：多半是上次 init 被中断，或有人手工删了模板产物
     expected = expected_from_kit(mode, ui)
     missing = sorted(rel for rel in expected if not (root / rel).exists())
+    missing = _drop_carrier_optional(missing)
     if missing and len(missing) <= 8:
         warnings.append(
             f"骨架版本与 skill 一致（{cur}），但缺 {len(missing)} 个文件："
             + ", ".join(missing)
             + "——可能上次 init 被中断，重跑 init 即可补齐"
         )
+
+
+def _drop_carrier_optional(missing: list[str]) -> list[str]:
+    """去掉「不适用就删掉」的载体目录——那是合规表达，不是缺文件。
+
+    见 CARRIER_OPTIONAL_DIRS 的说明：模板要求删，校验器原来要求补，两者正相反。
+    """
+    return [m for m in missing
+            if not any(m == d.rstrip("/") or m.startswith(d) for d in CARRIER_OPTIONAL_DIRS)]
 
 
 def is_skipped(path: Path) -> bool:
@@ -560,12 +587,18 @@ def check_code_refs(root: Path, md: Path, text: str, warnings: list[str]) -> Non
 
 
 def _lite_absent(root: Path, target: Path) -> bool:
-    """本模式/项目形态下本就不生成的路径，用于豁免断链判定。"""
+    """本模式/项目形态下本就不生成的路径，用于豁免断链判定。
+
+    除 mode/ui 裁剪外，还包括「不适用就删掉」的载体目录：模板明写要删，
+    删完若还报断链，等于逼人把目录建回来。
+    """
     try:
         rel = target.resolve().relative_to(root.resolve()).as_posix()
     except (ValueError, OSError):
         return False
-    return any(rel == p.rstrip("/") or rel.startswith(p.rstrip("/") + "/") for p in _ABSENT_PATHS)
+    if any(rel == p.rstrip("/") or rel.startswith(p.rstrip("/") + "/") for p in _ABSENT_PATHS):
+        return True
+    return any(rel == d.rstrip("/") or rel.startswith(d) for d in CARRIER_OPTIONAL_DIRS)
 
 
 # 全仓后缀索引：一条引用在文档基准里找不到时，用它判断"是否在源码树里真实存在"。
