@@ -29,6 +29,17 @@ fail() { echo "  ✗ $*"; FAIL=$((FAIL+1)); }
 warn() { echo "  ! $*"; WARN=$((WARN+1)); }
 ok()   { echo "  ✓ $*"; }
 
+# 门禁自毁检测的基线快照（见文件末尾）。
+# 为什么要做这件事：本仓库实测过一次最讽刺的失败——`verify.sh` 自己 rc=0、
+# 0 错 0 警，但它跑完把**来源仓库**从 46 个提交变成了 1 个提交。
+# 元凶是它调用的 skill_selfcheck.sh 对来源仓库跑了 `git fetch --depth 1`。
+# 一种"通过"却留下更坏的状态的门禁，比红着更危险：人会拿着绿的结论继续干活。
+# 所以门禁结束时必须核对：历史视图不能被自己弄坏。
+_snap_shallow() { git -C "$REPO_ROOT" rev-parse --is-shallow-repository 2>/dev/null || echo unknown; }
+_snap_count()   { git -C "$REPO_ROOT" rev-list --count HEAD 2>/dev/null || echo 0; }
+BASE_SHALLOW="$(_snap_shallow)"
+BASE_COUNT="$(_snap_count)"
+
 for d in "$SKILLS_DIR"/*/; do
   [ -d "$d" ] || continue
   name="$(basename "$d")"
@@ -199,8 +210,8 @@ echo ""
 echo "== 本地仓库视图完整性 =="
 if ! git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
   warn "无法读取 git 元数据，跳过视图完整性检查"
-elif [ "$(git -C "$REPO_ROOT" rev-parse --is-shallow-repository 2>/dev/null || echo unknown)" = "false" ]; then
-  ok "非浅克隆，历史命令可信"
+elif [ "$BASE_SHALLOW" = "false" ]; then
+  ok "非浅克隆（${BASE_COUNT} 个提交），历史命令可信"
 else
   # 边界点数量是关键信号：1 个可能只是 CI 刚拉下来的正常形态；
   # 多个且持续存在，说明本地视图已被反复 --depth fetch 切碎。
@@ -211,9 +222,9 @@ else
   if [ "${CI:-}" = "true" ]; then
     ok "CI 浅克隆（边界点 ${n_graft} 个），符合 actions/checkout 默认行为"
   elif [ "${n_graft:-0}" -gt 1 ]; then
-    fail "本地是浅克隆且边界点 ${n_graft} 个——历史命令会失真（rev-list 会算短、merge-base 会判错）。按 AGENTS.md §3.5 末尾修复后再跑门禁"
+    fail "本地是浅克隆且边界点 ${n_graft} 个——历史命令会失真（rev-list 会算短、merge-base 会判错）。用 git fetch --unshallow 修复（见 AGENTS.md §3.5）"
   else
-    warn "本地是浅克隆（边界点 ${n_graft:-0} 个），线路类判断不可信；建议按 AGENTS.md §3.5 末尾解除"
+    warn "本地是浅克隆（边界点 ${n_graft:-0} 个，仅 ${BASE_COUNT} 个提交可数），线路类判断不可信；用 git fetch --unshallow 修复"
   fi
 fi
 
@@ -905,6 +916,22 @@ PY
   fi
 else
   warn "未找到 .github/workflows/verify.yml"
+fi
+
+echo ""
+echo "== 门禁没有弄坏仓库视图 =="
+# 开头记的基线在这里结账。抓的是「跑之前好好的、跑完坏了」——这种情况 §4d
+# 单独看只会说"现在是浅克隆"，看不出是谁干的，于是人被引去怀疑 clone 方式。
+AFTER_SHALLOW="$(_snap_shallow)"
+AFTER_COUNT="$(_snap_count)"
+if [ "$BASE_SHALLOW" = "false" ] && [ "$AFTER_SHALLOW" != "false" ]; then
+  fail "门禁跑完把仓库变成了浅克隆（${BASE_COUNT} 个提交 → ${AFTER_COUNT} 个）。有脚本对来源仓库执行了带 --depth 的 fetch，查 skills/*/scripts/*.sh"
+elif [ "$BASE_SHALLOW" = "false" ] && [ "$AFTER_COUNT" -lt "$BASE_COUNT" ]; then
+  fail "门禁跑完历史变短了（${BASE_COUNT} → ${AFTER_COUNT} 个提交）——有脚本改写了 ref"
+elif [ "$BASE_SHALLOW" = "false" ]; then
+  ok "门禁前后一致：非浅克隆，${AFTER_COUNT} 个提交"
+else
+  ok "基线本就是浅克隆（CI 常态），不作前后比对"
 fi
 
 echo ""

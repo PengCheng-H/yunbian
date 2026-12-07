@@ -4,6 +4,20 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [1.14.2] - 2026-12-07
+
+### 修复：`skill_selfcheck.sh` 会把来源仓库变成浅克隆
+
+`upstream_from_local_repo()` 为了比对上游版本，对 `.install.json` 里记录的**来源仓库**执行 `git fetch --quiet --depth 1 origin <branch>`。糟糕的是"来源仓库"往往就是用户自己的开发仓库（本仓库实测：`~/.workbuddy/skills/*` 全部指向芸编本身）。后果：
+
+- 该仓库被写成浅克隆，`.git/shallow` 里记下当时的 `HEAD` 作为 graft 边界；
+- 此后 `git rev-list --count` 只数到边界点（46 → 1），`git merge-base --is-ancestor` 对主线内的老 tag 一律判「不在 main 上」；
+- **全程零报错**，且因为 `verify.sh` 会调用本脚本，跑一次门禁就把仓库毁一次。
+
+修法：本地 `origin/<branch>` 有值就直接用，**不联网**；确需更新时用不带 `--depth` 的定向 fetch（`+refs/heads/<b>:refs/remotes/origin/<b>`）。原则：**只读的版本比对无权改写来源仓库的 ref 与 shallow 状态**。
+
+顺带修掉同函数里 `found = None` 被赋值两遍、把 24h 缓存分支整个覆盖掉的死代码。
+
 ## [1.14.1] - 2026-12-07
 
 ### 修复：照 README 走第二步就 `permission denied`

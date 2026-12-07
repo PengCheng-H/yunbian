@@ -106,10 +106,18 @@ def version_kind(old, new):
 
 
 def upstream_from_local_repo(meta):
-    """本地仓库的**上游**引用（origin/main），而不是 HEAD。
+    """本地仓库的**上游**版本（origin/<branch>），而不是 HEAD。
 
     注意：`git fetch origin HEAD` 只写 FETCH_HEAD，不会更新 origin/main 引用，
     所以必须按分支名 fetch，否则拿到的是陈旧引用（实测踩过）。
+
+    **绝不使用 `--depth`**（本函数曾是门禁自己的刺客）：`git fetch --depth 1`
+    会把**来源仓库本身**变成浅克隆，写出 `.git/shallow` 并把当前 HEAD 标记成
+    graft 边界。后果是静默的——此后 `git rev-list --count` 只数到边界点、
+    `git merge-base --is-ancestor` 对主线内的老 tag 一律判「不在 main 上」。
+    实测：`verify.sh` 每跑一次，来源仓库就从 46 个提交掉回 1 个，而 verify
+    自己 rc=0、0 错 0 警。**一个只读的版本比对，无权改写别人的历史视图**。
+    正常 `git fetch origin <branch>` 是增量的，代价远小于这个后果。
     """
     repo = meta.get("repo") or ""
     if not repo or not os.path.isdir(os.path.join(repo, ".git")):
@@ -123,7 +131,29 @@ def upstream_from_local_repo(meta):
         )
         return p.stdout.strip() if p.returncode == 0 else ""
 
-    # 先取上游默认分支名，再按名字 fetch（HEAD 简写只更新 FETCH_HEAD）
+    def rev(ref):
+        p = subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--verify", "-q", ref],
+            capture_output=True, text=True, timeout=10,
+        )
+        return p.stdout.strip() if p.returncode == 0 else ""
+
+    def remote_tip(branch):
+        """远端该分支的 sha，只读查询，不落地任何对象。"""
+        p = subprocess.run(
+            ["git", "-C", repo, "ls-remote", "--heads", "origin", branch],
+            capture_output=True, text=True, timeout=20,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+        if p.returncode != 0:
+            return ""
+        for line in p.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1] == f"refs/heads/{branch}":
+                return parts[0]
+        return ""
+
+    # 先取上游默认分支名
     branch = "main"
     try:
         p = subprocess.run(
@@ -135,19 +165,34 @@ def upstream_from_local_repo(meta):
     except (subprocess.SubprocessError, OSError):
         pass
 
-    for ref in (f"origin/{branch}", "origin/main", "origin/master"):
+    # 未联网也要能判断：本地 origin/<branch> 有值就直接用，一次网络都不发。
+    local_ref = f"origin/{branch}"
+    v = version_at(local_ref)
+    if v:
+        # 顺手核一下本地引用是否落后于远端；落后才去补对象。
+        tip = remote_tip(branch)
+        if not tip or tip == rev(local_ref):
+            return v, f"本地仓库 {local_ref}"
+        # 远端更靠前且对象不在本地：只补这一个分支，**不加 --depth**。
         try:
             subprocess.run(
-                ["git", "-C", repo, "fetch", "--quiet", "--depth", "1", "origin", branch],
-                capture_output=True, timeout=20,
+                ["git", "-C", repo, "fetch", "--quiet", "origin",
+                 f"+refs/heads/{branch}:refs/remotes/origin/{branch}"],
+                capture_output=True, timeout=30,
                 env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
             )
         except (subprocess.SubprocessError, OSError):
             pass
-        v = version_at(ref)
-        if v:
-            return v, f"本地仓库 {ref}"
+        v2 = version_at(local_ref)
+        if v2:
+            return v2, f"本地仓库 {local_ref}"
+
+    for ref in ("origin/main", "origin/master"):
+        v2 = version_at(ref)
+        if v2:
+            return v2, f"本地仓库 {ref}"
     return None
+
 
 
 def upstream_from_api(meta):
@@ -242,12 +287,6 @@ found = None
 if cached_notice:
     found = (cached_notice, f"缓存（{CACHE_SECONDS // 3600} 小时内查得）")
 elif not OFFLINE:
-    found = upstream_from_local_repo(meta)
-    if not found:
-        found = upstream_from_api(meta)
-
-found = None
-if not OFFLINE:
     found = upstream_from_local_repo(meta)
     if not found:
         found = upstream_from_api(meta)

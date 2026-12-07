@@ -26,7 +26,7 @@
 
 | Skill | 版本 | 职责 |
 |-------|------|------|
-| `eng-doc-system` | 1.14.1 | 工程文档体系 + 人机协同交付流水线 + **阶段技能注册表（到哪步调哪个 skill、怎么注册安装，含环境提升线路落点）** + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册 |
+| `eng-doc-system` | 1.14.2 | 工程文档体系 + 人机协同交付流水线 + **阶段技能注册表（到哪步调哪个 skill、怎么注册安装，含环境提升线路落点）** + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册 |
 | `release-ops` | 1.0.0 | 幂等发版 + 补推分支 + CAS 占号 + 回滚决策 + 灰度放量；被 WORKFLOW S6.5 引用 |
 | `code-review` | 1.0.0 | A/B/C 分级审查 + 四层触角 + 留痕 + G3/G7 门禁意见；被 WORKFLOW S3/S7 引用 |
 | `parallel-work` | 1.0.0 | 一任务一分支一 worktree + 本地台账 + 会话交接与清理；不抢版本号，与发版占号是顺序关系 |
@@ -135,16 +135,20 @@ git rev-parse --is-shallow-repository   # 必须输出 false
 
 浅克隆（`.git/shallow` 存在）会把 graft 边界点当成"根提交"，于是 `rev-list --count` 把每条线都算成很短、`merge-base` 直接找不到公共祖先。本仓库实测踩过：`.git/shallow` 里堆了 5 个边界点（含当时的 `HEAD`），`git rev-list --count HEAD` 返回 **1**，`--is-ancestor` 对早在主线内的老 tag 判 **false**——看起来像"历史全断了"，实际只是本地视图残缺。
 
-修复（**不要 `rm` 了事，先确认对象齐全**）：
+修复：**只用 `git fetch --unshallow`**。
 
 ```bash
-cp .git/shallow /tmp/shallow.bak     # 留后路
-rm .git/shallow                      # 摘掉 graft 标记
-git rev-list --count HEAD            # 若父提交对象都在本地，这里直接是真实提交数
-git fsck --connectivity-only         # 有 dangling 属正常（旧分支残留），但只要没有 missing 就说明对象完整
+git fetch --unshallow origin
+git rev-parse --is-shallow-repository   # 应变 false
+git rev-list --count HEAD               # 真实提交数
+git fsck --connectivity-only            # 无 missing 即可（dangling 属正常）
 ```
 
-若摘掉后出现 `missing commit`，说明确实是靠浅克隆拿到的稀疏对象，这时才需要 `git fetch --unshallow origin`。注意 `--unshallow` 在别的会话同时读写该仓库时会报 `shallow file has changed since we read it`——那是并发写冲突，不是网络问题，等对方结束再重试。
+> **⚠️ 不要用「备份后删掉 `.git/shallow`」这一招。** `repo-v1.1.34` 曾把这写成推荐做法，`repo-v1.1.36` 已实测证伪：**删掉标记不会补齐对象**。父对象不在本地时，`HEAD` 会变成一个孤立根提交，`git rev-list --count HEAD` **仍是 1**，而全部 tag 瞬间变成「不在 main 上」——比修复前更糟，且 `fsck` 只报 dangling、**一声不响**。`rev-list --count` 返回 1 与「历史真的只有 1 个提交」看起来一模一样，所以判断"能不能删"只能靠 `fetch --unshallow` 先补对象，不能凭"本地看着挺全"就删。
+
+`--unshallow` 在别的会话同时读写该仓库时会报 `shallow file has changed since we read it`——那是并发写冲突，不是网络问题，等对方结束再重试。
+
+**更根本的事：先查清是谁在把仓库变成浅克隆。** 本仓库实测的真凶是 `skills/eng-doc-system/scripts/skill_selfcheck.sh`——它为了比对上游版本，对**来源仓库自己**执行 `git fetch --depth 1`。于是 `verify.sh` 每跑一次，仓库就从 46 个提交掉回 1 个，而 `verify.sh` 自己 rc=0、0 错 0 警。**一个只读的版本比对，无权改写别人的历史视图**。该脚本已改为：本地 `origin/<branch>` 有值就直接用、不联网；确需更新时用**不带 `--depth`** 的定向 fetch。所以现在的正确顺序是：先 `--unshallow` 修好，再确认 `verify.sh` 跑完仍是 `false`——若又变回 `true`，说明还有别的地方在偷偷 `--depth`。
 
 ## 4. 常用命令
 
