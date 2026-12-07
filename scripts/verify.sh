@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 # 本仓库 skill 包自检：结构、frontmatter、版本一致性、模板内部链接、脚本语法。
-# 用法：./scripts/verify.sh
+# 用法：
+#   ./scripts/verify.sh              # 有警告仍 exit 0（本地开发友好）
+#   ./scripts/verify.sh --strict     # 警告也算失败（CI 用，防止警告无限累积）
 set -euo pipefail
+
+STRICT=0
+for a in "$@"; do
+  case "$a" in
+    --strict) STRICT=1 ;;
+    -h|--help) sed -n '2,5p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "error: 未知参数 $a" >&2; exit 2 ;;
+  esac
+done
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$REPO_ROOT/skills"
@@ -730,6 +741,13 @@ fi
 
 echo ""
 echo "================================"
+# --strict：警告也算失败。默认不这样——本地开发时警告多半是「还没填完的占位」，
+# 一有警告就 exit 1 会逼人养成「加 || true」的坏习惯。但 CI 必须用 --strict，
+# 否则警告只增不减，最终没人再看（本仓库实测：只 warn 的检查项确实被忽略过）。
+if [ "$STRICT" = "1" ] && [ "$WARN" -gt 0 ]; then
+  echo "失败(--strict)：$FAIL 错误，$WARN 警告（警告在严格模式下算失败）"
+  exit 1
+fi
 if [ $FAIL -eq 0 ]; then
   echo "通过：0 错误，$WARN 警告"
   exit 0

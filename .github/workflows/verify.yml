@@ -65,7 +65,7 @@ jobs:
           done
 
       - name: skill 包自检（结构 / frontmatter / 版本一致 / 脚本语法 / 模板链接）
-        run: ./scripts/verify.sh
+        run: ./scripts/verify.sh --strict
 
       # release.sh 的核心契约是「可重入」：重复执行同一条命令必须收敛，
       # 不能报 already exists，也不能移动已有 tag。测试全用本地 bare 仓库，不碰网络。

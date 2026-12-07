@@ -2,6 +2,13 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.30] - 2026-12-07
+
+- **修掉 §3.5 与现实的矛盾**：上一版写成「`main` 只经 PR 合并；不允许直接 commit」，但本仓库是**单人仓库、`main` 分支保护未开启**（`gh api .../branches/main/protection` 返回 404），实际上一直是直接提交。**规矩写成做不到的事比不写更糟**——下个会话会以为自己必须开 PR 然后卡住。改为按场景分档：日常小改动允许直接推 `main`（本地三道门禁必过，推送后 CI 兜底）；并行多任务用 `parallel-work` 开 worktree + 短命分支；需要审阅记录时才走 PR。并写明**约束是「门禁不能跳过」，不是「必须走 PR」**，将来加了协作者或开启保护再升级为硬要求。
+- **`verify.sh` 新增 `--strict`**：警告也算失败，退出码 1；未知参数退出码 2。默认模式保持「有警告仍 exit 0」（本地开发友好，否则会逼人写 `|| true`）。**CI 已切到 `--strict`**——此前有警告时 CI 仍判绿，警告只增不减最终无人再看；本仓库确实有过「`verify_doc_system.py` 只记 warn、退出码 0，导致门禁形同虚设」的先例。
+- **复核了两类潜在隐患，确认当前不发作**：① 全仓库扫描 `$var` 紧跟中文标点的写法，无残留；② `verify.sh` 里 20 余处 `[ cond ] && ok || fail` 模式，因 `ok`/`fail` 都是 `echo`（恒返回 0）故不会误触发，属可接受写法，未改动（避免为纯风格偏好制造无谓 diff）。
+- **验证**：`verify.sh --strict` 0 错 0 警；`--strict` 在构造 1 条警告时确实 exit 1、默认模式 exit 0、未知参数 exit 2（三向实测）；install / portable / release / push-main / version-claim / changelog 六套回归全过。
+
 ## [repo-v1.1.29] - 2026-12-07
 
 - **统一本仓库自己的分支与发版线路**：`AGENTS.md` 新增 §3.5「分支与发版线路」。此前 `AGENTS.md` 只定义了发版的**命令**（`release.sh`、`push-main.sh`），从没回答「代码从改动到发布沿哪条边流动」——分支模型那格在 `pipeline.md` 里长期只是占位符。结论：**trunk-based，单条长命分支 `main`**，理由是**部署能力决定线路**——本仓库只有 `verify.yml` 与 `release-meta.yml`，无测试/预发/生产环境，`develop` / `release/*` 没有任何环境去消费，只会多出两条长期不同步的空转分支。
