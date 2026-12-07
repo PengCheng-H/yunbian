@@ -266,6 +266,25 @@ def dst_rel_for(tpl_rel: str) -> str:
 BACKUP_PREFIX = ".doc-system-backup-"
 
 
+def fix_exec_bit(path: Path, dst_rel: str, repaired: list[str]) -> None:
+    """给已存在的生成脚本补执行位（幂等）。
+
+    只为修历史缺陷：1.14.0 及更早的生成器用 `write_text` 落 `.sh`，权限是 0644，
+    而文档与 WORKFLOW.md 教的是 `./scripts/version-claim.sh claim ...`。
+    陌生人第一次照文档走就会 `permission denied`，且错误信息完全指不到成因。
+
+    只加执行位（0o111），不动读写位；文件内容一字不改，因此对用户已填的
+    内容零风险。非 .sh 文件与已可执行的文件直接跳过。
+    """
+    if not dst_rel.endswith(".sh") or not path.is_file():
+        return
+    mode_bits = path.stat().st_mode
+    if mode_bits & 0o111 == 0o111:
+        return
+    path.chmod(mode_bits | 0o111)
+    repaired.append(dst_rel)
+
+
 def backup_before_force(target: Path, dst_rels: list[str]) -> Path | None:
     """--force 覆盖前，把将被覆盖的**已有文件**快照到备份目录。
 
@@ -697,7 +716,7 @@ def main() -> int:
         return 2
 
     name = args.name.strip() if args.name else target.name
-    created, kept, skipped = [], [], []
+    created, kept, skipped, repaired = [], [], [], []
 
     # --force 会全量重生成，把用户已填的内容换回模板。先算出「内容真的会变」的清单并备份，
     # 再动任何文件——顺序反了就等于"先毁再备份"。
@@ -747,6 +766,10 @@ def main() -> int:
         dst = target / dst_rel
         if dst.exists() and not args.force:
             kept.append(dst_rel)
+            # 旧版本生成器落的 .sh 是 0644（缺陷，已在上面修）。存量项目重跑一次
+            # 应当顺手修好，否则用户必须手动 chmod 才能用文档里写的 `./scripts/...`。
+            # 只加执行位、不碰读写位，也不动文件内容，属安全修补。
+            fix_exec_bit(dst, dst_rel, repaired)
             continue
 
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -766,6 +789,13 @@ def main() -> int:
             if not args.ui:
                 text = insert_note(text, UI_NOTE)
         dst.write_text(text, encoding="utf-8")
+        # 生成的 .sh 必须可执行。文档里教的是 `./scripts/version-claim.sh claim ...`，
+        # 而 write_text 落盘是 0644——陌生人照 README 走第二步就吃
+        # `permission denied`，且报错信息完全指不到"是安装器忘了加执行位"。
+        # 模板文件在仓库里本身是 0644（.tpl 不需要可执行），所以只能在这里补。
+        if dst_rel.endswith(".sh"):
+            mode_bits = dst.stat().st_mode
+            dst.chmod(mode_bits | 0o111)
         created.append(dst_rel)
 
     # Claude Code 读 CLAUDE.md，不读 AGENTS.md。不生成这个指针，精心写的边界规则
@@ -803,6 +833,10 @@ def main() -> int:
         print(f"\n模式 lite 跳过 {len(skipped)} 项:")
         for f in skipped:
             print(f"  - {f}")
+    if repaired:
+        print(f"\n顺手修好 {len(repaired)} 个脚本的执行位（历史缺陷，内容未改）:")
+        for f in repaired:
+            print(f"  + {f}  → 现在可以直接 ./{f} 运行")
     print("\n下一步：")
     if kept:
         print("  0. ⚠️ 检测到既有文件（存量项目）：不要到此为止。先跑")

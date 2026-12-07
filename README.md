@@ -17,7 +17,7 @@
 
 | Skill | 版本 | 一句话 | 适用 |
 |-------|------|--------|------|
-| [eng-doc-system](./skills/eng-doc-system/) | 1.14.0 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 阶段技能注册表（到哪步调哪个 skill、怎么注册安装，含环境提升线路落点）+ 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册** | 任何有代码、要长期维护的项目 |
+| [eng-doc-system](./skills/eng-doc-system/) | 1.14.1 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 阶段技能注册表（到哪步调哪个 skill、怎么注册安装，含环境提升线路落点）+ 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册** | 任何有代码、要长期维护的项目 |
 | [release-ops](./skills/release-ops/) | 1.0.0 | 工程发版操作：**幂等打 tag + 补推分支 + 版本号抢占（CAS）+ 回滚决策 + 灰度放量 + 变更单**；从真实踩坑抽取的可移植脚本骨架 | 任何要发版、或有多 Agent 并行抢号的仓库 |
 | [code-review](./skills/code-review/) | 1.0.0 | 代码审查方法：**A/B/C 分级审查深度 + 四层可执行触角 + 审查留痕 + G3/G7 门禁意见**；补"有人确认但没规定怎么审"的缺口 | 走 PR 门禁、审查标准不一致的团队 |
 | [parallel-work](./skills/parallel-work/) | 1.0.0 | 多分支与并行会话工作区：**一任务一分支一 worktree + 本地台账 + 环境隔离 + 会话交接 + 干净收口**；不替代版本号抢占 | 同一仓库多任务并行、多个 AI 会话各改各的 |
@@ -132,7 +132,18 @@ cp portable-out/cursor/*.mdc <项目>/.cursor/rules/
 python3 ~/.workbuddy/skills/eng-doc-system/scripts/init_doc_system.py /path/to/your-project --name 你的项目名
 ```
 
-会生成 60 个文件：`AGENTS.md`、`DEPLOYMENT.md`、`docs/` 全套（含 `WORKFLOW.md` 工序地图），全部带 `<!-- TODO -->` 提示。
+默认（`--mode full`、涉界面）生成 **70 个文件**：根目录 `AGENTS.md` / `DEPLOYMENT.md` / `CLAUDE.md` + `docs/` 全套（含 `WORKFLOW.md` 工序地图）+ `scripts/version-claim.sh`，全部带 `<!-- TODO -->` 提示（完整模式下 114 处）。
+
+四种裁剪组合的实际产物数量，方便你对账：
+
+| 模式 | 涉界面 | 文件数 | 说明 |
+|---|---|---|---|
+| `full`（默认） | 是 | **70** | 全套，含视觉方案与整套资源目录 |
+| `full` | 否（`--ui no`） | 56 | 纯后端 / CLI / SDK：去掉视觉方案与 `docs/assets/`、`docs/versions/assets/` |
+| `lite` | 是 | 49 | 小工具：再跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录 |
+| `lite` | 否 | 39 | 最小集：既是小工具又不涉界面 |
+
+> 这些数字由 `scripts/verify.sh` 端到端持跑守着，改了模板却不更文档会被门禁揪出来。
 
 两个可选开关，按项目形态和规模裁剪生成范围：
 
@@ -142,6 +153,8 @@ python3 ~/.workbuddy/skills/eng-doc-system/scripts/init_doc_system.py /path/to/y
 | `--mode lite` | 小工具：跳过 ADR / 审计 / 帮助手册 / 配置 / 发布记录 |
 
 `--ui` 会写进台账 `docs/.doc-system.json`，事后改主意重跑一次即可补齐或裁剪。
+
+> **生成的 `scripts/version-claim.sh` 带执行位**，可以直接 `./scripts/version-claim.sh`。若你的项目是 1.14.0 及更早版本生成的，那个脚本当时是 0644（跑起来 `permission denied`）——**重跑一次 `init_doc_system.py` 会自动补上执行位，脚本内容一字不动**，终端会打印「顺手修好 N 个脚本的执行位」。不用手动 `chmod`，也不用担心覆盖你已填的文档。
 
 ### 2.5 并行工作时先占版本号
 

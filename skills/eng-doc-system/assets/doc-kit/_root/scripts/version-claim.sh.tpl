@@ -306,6 +306,33 @@ require_registry() {
   [ -f "$REGISTRY" ] || die "找不到注册表：${REGISTRY}（先跑 init 生成骨架，或手工创建）"
 }
 
+# 远端不可用作仲裁点时，报错要说清「你属于哪种情况、下一步做什么」。
+# 原本只有一句「远程 origin 上没有分支 main」，而新项目刚 `git init` 时
+# 连 origin 都没配——用户看到这句话只会以为脚本坏了，实际上是他还没推过。
+# 两种情况修法完全不同（配远端 vs 先推送），必须分开讲。
+remote_hint() {
+  if ! git remote get-url "$REMOTE" >/dev/null 2>&1; then
+    die "拿不到远端 ${REMOTE} 的 ${BRANCH} 分支，而这个 git 仓库还没有配名为 ${REMOTE} 的远端。
+
+占号靠「谁先推到共享远端」来仲裁，没有远端就没有仲裁点。两种走法：
+
+  A. 单人开发、暂时不需要占号 —— 直接跳过占号，用 tag 记版本即可。
+     占号的唯一价值是防止多个会话抢同一个号；一个人顺序开发不会冲突。
+
+  B. 要用占号 —— 先建远端并推上去（GitHub 建空仓库，然后）：
+       git remote add ${REMOTE} <你的仓库地址>
+       git push -u ${REMOTE} ${BRANCH}
+     之后再跑 claim 就能占据仲裁点了。"
+  fi
+  die "远端 ${REMOTE} 上没有 ${BRANCH} 分支，占号无法仲裁。
+
+远端已经配好，但 ${BRANCH} 还没推上去。先推一次：
+
+  git push -u ${REMOTE} ${BRANCH}
+
+推完再跑 claim。注意：只在本地改注册表等于没占号——别人看不见。"
+}
+
 cmd_claim() {
   local want="" topic="" iffree=0 section="v"
   [ $# -ge 1 ] || err "claim 需要版本号，如 claim v1.2.3"
@@ -327,13 +354,13 @@ cmd_claim() {
 
   local rev text status attempt=0 commit msg
   rev="$(remote_head)"
-  [ -n "$rev" ] || die "远程 ${REMOTE} 上没有分支 ${BRANCH}，无法作为抢占仲裁点"
+  [ -n "$rev" ] || remote_hint
 
   while [ "$attempt" -lt "$MAX_TRY" ]; do
     attempt=$((attempt + 1))
     # 每轮都重取远端 tip 与注册表内容：抢号是并发写入，任何缓存的快照都可能已过期。
     rev="$(remote_head)"
-    [ -n "$rev" ] || die "远程 ${REMOTE} 上没有分支 ${BRANCH}，无法作为抢占仲裁点"
+    [ -n "$rev" ] || remote_hint
     text="$(remote_file "$rev" "$REGISTRY")"
     [ -n "$text" ] || text="$(cat "$REGISTRY")"
 
@@ -427,7 +454,7 @@ cmd_land() {
   require_registry
   ensure_identity
   rev="$(remote_head)"
-  [ -n "$rev" ] || die "远程 ${REMOTE} 上没有分支 ${BRANCH}"
+  [ -n "$rev" ] || remote_hint
   text="$(remote_file "$rev" "$REGISTRY")"
   [ -n "$text" ] || text="$(cat "$REGISTRY")"
   status="$(registry_status "$text" "$want")"
@@ -483,7 +510,7 @@ cmd_release() {
   require_registry
   ensure_identity
   rev="$(remote_head)"
-  [ -n "$rev" ] || die "远程 ${REMOTE} 上没有分支 ${BRANCH}"
+  [ -n "$rev" ] || remote_hint
   text="$(remote_file "$rev" "$REGISTRY")"
   [ -n "$text" ] || text="$(cat "$REGISTRY")"
   status="$(registry_status "$text" "$want")"

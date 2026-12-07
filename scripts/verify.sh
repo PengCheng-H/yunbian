@@ -410,6 +410,59 @@ if [ "$ui_rc" -eq 0 ] && ! printf '%s' "$ui_out" | grep -q '断链'; then
 else
   fail "手工改 ui=false 后报出断链（rc=${ui_rc}）"
 fi
+# 生成的 .sh 必须可直接执行。文档教的是 `./scripts/version-claim.sh claim ...`，
+# 而生成器若用 write_text 落盘就是 0644 —— 陌生人照 README 走第二步直接 permission denied，
+# 且报错完全指不到成因。这条断言盯的是「文档写的运行方式和产物权限是否一致」，
+# 不是笼统的「文件存在」。
+mkdir -p "$UI_TMP/exec" && python3 "$INIT" "$UI_TMP/exec" --name 演示 >/dev/null 2>&1 \
+  || fail "权限检查用 init 失败"
+VC="$UI_TMP/exec/scripts/version-claim.sh"
+if [ -f "$VC" ] && [ -x "$VC" ]; then
+  ok "生成的 scripts/version-claim.sh 带执行位（./ 可直接跑）"
+else
+  fail "生成的 scripts/version-claim.sh 不可执行——README 教的 ./ 调用会报 permission denied"
+fi
+# 真的跑一次，避免"权限位对了但脚本本身起不来"
+set +e
+vc_out="$(cd "$UI_TMP/exec" && ./scripts/version-claim.sh next 2>&1)"; vc_rc=$?
+set -e
+if [ "$vc_rc" -eq 0 ] && printf '%s' "$vc_out" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+  ok "用 ./ 调用 version-claim.sh next 能正常输出下一个版本号"
+else
+  fail "用 ./ 调用 version-claim.sh next 失败（rc=${vc_rc}，输出：${vc_out}）"
+fi
+# 存量项目自愈：旧生成器落的 0644，重跑一次必须补上执行位且不改内容
+chmod 644 "$VC"
+before_sum="$(cksum < "$VC")"
+python3 "$INIT" "$UI_TMP/exec" --name 演示 >/dev/null 2>&1 || fail "存量修复重跑失败"
+after_sum="$(cksum < "$VC")"
+if [ -x "$VC" ] && [ "$before_sum" = "$after_sum" ]; then
+  ok "存量项目重跑补上执行位，且脚本内容一字未改"
+else
+  fail "存量项目重跑未正确补执行位，或擅自改了内容"
+fi
+
+# README 里那张「四种裁剪组合各生成多少文件」的表必须与实测一致。
+# 这不是洁癖：陌生人会拿它清点自己装出来的目录，数字对不上第一反应就是
+# "是不是装坏了"，然后开始怀疑整套东西。让文档跟着模板走，别让人猜。
+for pair in full:yes full:no lite:yes lite:no; do
+  m="${pair%%:*}"; u="${pair##*:}"
+  d="$UI_TMP/cnt-$m-$u"
+  mkdir -p "$d"
+  python3 "$INIT" "$d" --name 演示 --mode "$m" --ui "$u" >/dev/null 2>&1 || fail "计数用 init 失败（$m/$u）"
+  actual="$(find "$d" -type f | wc -l | tr -d ' ')"
+  # 从 README 表格里抽出对应行声明的数字
+  if [ "$m" = "full" ] && [ "$u" = "yes" ]; then claimed=70
+  elif [ "$m" = "full" ] && [ "$u" = "no" ]; then claimed=56
+  elif [ "$m" = "lite" ] && [ "$u" = "yes" ]; then claimed=49
+  else claimed=39
+  fi
+  if [ "$actual" = "$claimed" ]; then
+    ok "README 声称 $m/$u 生成 ${claimed} 个文件，实测一致"
+  else
+    fail "README 声称 $m/$u 生成 ${claimed} 个文件，实测 ${actual} 个——改模板必须同步改 README 那张表"
+  fi
+done
 rm -rf "$UI_TMP"
 
 # 8. 1.11.1 新增的三项能力：--force 备份 / 反引号引用检查 / 版本漂移列缺失文件

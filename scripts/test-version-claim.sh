@@ -180,6 +180,33 @@ else
   bad "land 未识别登记提交与 tag 不一致（--at 可能被入口丢掉，或警告没触发）"
 fi
 
+# 无远端时的报错必须「可据以行动」，不能只说一句"远端没有分支"。
+# 真实场景：陌生人照 README 在刚 `git init` 的项目里跑 claim，撞到这句就走了，
+# 而正确做法是"单人顺序开发可以跳过占号"——这层意思原报错完全没有。
+# 两种成因的修法完全不同（配远端 vs 先推送），必须分开讲，不能混成一句话。
+NE="$VC_TMP/noenv"
+mkdir -p "$NE/proj"
+python3 "$INIT" "$NE/proj" --name 无远端 >/dev/null 2>&1
+( cd "$NE/proj" && git init -q -b main . && git config user.email t@t && git config user.name T \
+  && git add -A && git commit -qm init ) >/dev/null 2>&1
+( set +e; cd "$NE/proj" && ./scripts/version-claim.sh claim v1.0.0 --topic T >"$NE/a.log" 2>&1; echo "rc=$?" >>"$NE/a.log" ) >/dev/null 2>&1
+if grep -q 'rc=1' "$NE/a.log" 2>/dev/null && grep -q '还没有配名为 origin 的远端' "$NE/a.log" \
+   && grep -q '跳过占号' "$NE/a.log"; then
+  ok "无远端时报错点明成因，并给出「单人可跳过占号」的出路"
+else
+  bad "无远端时未给出可行动提示（只说"远端没有分支"等于让人卡死）"
+fi
+# 配了远端但没推分支：提示必须指向「先 push」，而不是「去配远端」
+printf 'x\n' > "$NE/proj/keep.txt"
+( cd "$NE/proj" && git add -A && git commit -qm c2 && git init -q --bare "$NE/bare" \
+  && git remote add origin "$NE/bare" ) >/dev/null 2>&1
+( set +e; cd "$NE/proj" && ./scripts/version-claim.sh claim v1.0.1 --topic T >"$NE/b.log" 2>&1; echo "rc=$?" >>"$NE/b.log" ) >/dev/null 2>&1
+if grep -q '远端已经配好' "$NE/b.log" 2>/dev/null && grep -q 'git push -u origin main' "$NE/b.log"; then
+  ok "远端已配未推送时，提示指向先 push 而非去配远端"
+else
+  bad "远端已配未推送时的提示不对（会把人引去重复配远端）"
+fi
+
 echo ""
 if [ "$FAIL" -eq 0 ]; then
   echo "版本号抢占测试：全部通过"
