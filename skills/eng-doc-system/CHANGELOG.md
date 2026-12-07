@@ -4,6 +4,15 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [1.13.0] - 2026-12-07
+
+### 新增：阶段技能注册表（skill 路由与安装入口）
+
+- `WORKFLOW.md.tpl` 新增第六节“阶段技能注册表”，给出**阶段 → skill → 执行模式 → 安装命令**的唯一真源；S3 / S5 / S6.5 / S7 / S10-R 分别路由到 `code-review`、`parallel-work`、`release-ops`、本 skill。执行守则补第 11 条：按注册表调用，未安装则降级为建议、不假装执行。
+- 新增 `references/skills-integration.md`：区分“注册”与“安装”，定义 `auto` / `suggest` / `manual` 三种模式、宿主发现判定、安装命令写法、人工门禁边界与反模式。
+- `docs/README.md.tpl` 的“按阶段查”表加入注册表指针；`references/doc-templates.md` 的必备结构由五节改六节、守则 10→11 条；`references/doc-system-map.md` 的 WORKFLOW 条目同步。
+- `scripts/verify_doc_system.py` 新增“阶段技能注册表”检查项，要求三种模式齐备，防止模板被改回去后无人察觉。
+
 ## [1.12.1] - 2026-12-06
 
 **兼容 Agent Skills 开放标准（跨工具可移植）。**

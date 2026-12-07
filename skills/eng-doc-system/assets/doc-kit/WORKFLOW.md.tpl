@@ -287,6 +287,37 @@ flowchart TD
 
 > **为什么门禁之后要换**：门禁是等人决策，人的思考时间几乎必然超过提示缓存的 5 分钟默认存活期。缓存一冷，续用旧会话等于把几万 token 的旧历史重新按 1.25× 写一遍；而新开会话只需带 `AGENTS.md` + `context.md`（约 3k token）重建，**边界处换会话稳定更便宜**。这也是 `context.md` 必须写成"现在是什么样"的原因——它就是会话之间的交接单。
 
+11. **阶段技能按注册表调用**：到 S3 / S5 / S6.5 / S7 / S10-R 时先查第六节的阶段技能注册表；`auto` 且宿主已发现就直接调用，`suggest` 只给命令等人确认，未安装不得声称已按该 skill 执行。
+
+---
+
+## 六、阶段技能注册表（Skill Registry）
+
+> 本节是**项目内唯一真源**：到某个阶段该调用哪个 skill、以什么模式调用、怎么安装，全在这一张表。`AGENTS.md` 与 `docs/README.md` 只放指针，不复制表格。方法论归各 skill 自己的 `SKILL.md`，本节只做路由。
+
+| 阶段 / 触发 | Skill | 做什么 | 模式 | 若未发现：安装 / 注册方式 |
+|-------------|-------|--------|------|--------------------------|
+| S3 技术设计，G3 设计门前 | `code-review` | 方案审查清单与留痕 | `suggest` | 从芸编仓库根执行 `./scripts/install.sh code-review --host <宿主>` |
+| S5 计划：出现并行任务 / 多会话 | `parallel-work` | 一任务一分支一 worktree、台账与交接 | `auto` | `./scripts/install.sh parallel-work --project <本项目路径> --host agents` |
+| S6.5 提交发版 | `release-ops` | 远端占号、幂等 tag、补推分支、回滚决策 | `auto` | `./scripts/install.sh release-ops --host <宿主>` |
+| S7 测试验收 / PR 审查 | `code-review` | A/B/C 分级审查、四层触角、审查留痕 | `auto` | 同上 |
+| S10-R 周期审查 | `eng-doc-system`（本 skill） | 跨版本审查判据与台账 | `auto` | 已随本文档体系加载，无需另装 |
+
+**模式定义**：
+
+- `auto`：宿主可用列表里有该 skill 时，到阶段即调用；**没有就自动降级为 `suggest`，绝不假装执行**。
+- `suggest`：只给调用理由与安装命令，等人确认；不自动安装、不自动改宿主目录。
+- `manual`：仅当用户点名时使用。
+
+**两条硬边界**：
+
+1. `auto` 不等于跳过门禁。`release-ops` 的人工确认话术（如 `确认部署 prod vX.Y.Z`）仍必须由人给出。
+2. "发现"看宿主列出的可用 skill 元数据（`name` + `description`），不是看目录里有没有文件。新装通常要新开会话才被识别；Copilot / Gemini CLI 可用 `copilot skill list` / `gemini skills list` 自证。
+
+> 安装命令里的 `<宿主>` 取 `workbuddy` / `claude` / `codex` / `cursor` / `gemini` / `copilot` / `windsurf` / `trae` / `agents`；用 `./scripts/install.sh --list-hosts` 查落点。安装会写用户级或项目级目录，属**需人确认的动作**，agent 只给命令不代跑。
+
+---
+
 ---
 
 > 相关：[文档索引](./README.md) · [agent 边界](../AGENTS.md) · [变更管控](../DEPLOYMENT.md) · [版本分工](./versions/README.md) · [阻塞清单](./blockers.md) · [备忘录](./note.md)

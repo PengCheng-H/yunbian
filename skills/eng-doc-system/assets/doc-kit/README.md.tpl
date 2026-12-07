@@ -15,7 +15,8 @@
 
 | 文档 | 什么时候读 | 内容 |
 |------|-----------|------|
-| [WORKFLOW.md](./WORKFLOW.md) | 走完整流水线、或要查某阶段的放行条件时 | 人机协同流水线：S0–S10 + S6.5 提交工序、四道人门禁 + CI、热修旁路、门禁留痕、双闭环 |
+| [WORKFLOW.md](./WORKFLOW.md) | 走完整流水线、或要查某阶段的放行条件时 | 人机协同流水线：S0–S10 + S6.5 提交工序、四道人门禁 + CI、热修旁路、门禁留痕、双闭环；第六节是阶段技能注册表 |
+| [WORKFLOW.md §六 阶段技能注册表](./WORKFLOW.md) | 到某阶段该调用哪个 skill、要不要安装时 | 阶段 → skill → `auto` / `suggest` / `manual` → 安装命令的唯一真源；不复制方法论 |
 | [versions/README.md](./versions/README.md) | 要发版、或不清楚版本信息该写哪 | 版本目录索引与分工表 |
 | [versions/registry.md](./versions/registry.md) | **动手写代码前**（拿号是强制第一步） | **版本号注册表（抢占制）**：动工前先在这里拿号 |
 

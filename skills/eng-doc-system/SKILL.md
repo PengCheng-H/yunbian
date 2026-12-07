@@ -1,8 +1,8 @@
 ---
 name: eng-doc-system
-description: 为软件项目建立工程文档体系与人机协同交付流水线：单一真源、AGENTS 边界、S0–S10 工序、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。触发：补文档、梳理老项目文档、建文档规范、AGENTS.md、编排研发流程、定期审查、不抢 tag。
+description: 为软件项目建立工程文档体系与人机协同交付流水线：单一真源、AGENTS 边界、S0–S10 工序、阶段技能注册表（何时调用/安装其他 skill）、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。触发：补文档、梳理老项目文档、建文档规范、AGENTS.md、编排研发流程、阶段技能调用、定期审查、不抢 tag。
 metadata:
-  version: 1.12.1
+  version: 1.13.0
   agent_created: true
 ---
 
@@ -137,6 +137,7 @@ metadata:
 - `references/online-reading.md` — 三种在线阅读方案的对比与落地（内嵌 / VitePress / MkDocs）。
 - `references/knowledge-base.md` — 飞书/Notion/语雀/Confluence 集成方案、权限坑、单向同步原则。
 - `references/troubleshooting.md` — **verify 红灯排查**：错误 vs 警告、孤儿文档、版本漂移、浅克隆、模板断链、体量超标各怎么查，按症状给可执行命令。
+- `references/skills-integration.md` — **阶段技能注册与调用**：注册 ≠ 安装、`auto` / `suggest` / `manual` 三种模式、如何判定宿主已发现、安装命令写法、人工门禁边界与反模式。
 - `assets/doc-kit/` — 可直接复制到目标项目的全部文档模板（含占位符），含 `docsite/` 在线站点（VitePress/MkDocs）骨架。
 - `scripts/init_doc_system.py` — 一键生成文档骨架；`--audit` 为只读摸底（存量项目 A1，输出盘点草稿，不写盘）。
 - `scripts/sync_feishu.py` — 飞书知识库单向同步脚本骨架（需用户填 app id/secret 与 space id）。

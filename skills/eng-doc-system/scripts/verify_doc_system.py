@@ -199,6 +199,7 @@ WORKFLOW_CHECKS = {
     "热修旁路": lambda t: "热修" in t,
     "DoD 分级": lambda t: "DoD" in t,
     "Mermaid 总览图": lambda t: "```mermaid" in t,
+    "阶段技能注册表": lambda t: "阶段技能注册表" in t and all(m in t for m in ("`auto`", "`suggest`", "`manual`")),
 }
 
 SKIP_DIRS = {".git", ".workbuddy", "node_modules", "dist", "build"}
