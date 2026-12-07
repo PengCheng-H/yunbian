@@ -4,6 +4,17 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [1.14.0] - 2026-12-07
+
+### 新增：接上环境提升线路（补掉「分支模型只有一个 TODO 占位符」的空白）
+
+- `WORKFLOW.md.tpl` 第六节注册表新增一行：**S5 计划期定义或变更分支拓扑 / 多环境提升 → `env-promotion`（`suggest`）**。此前注册表只覆盖任务空间、发版、审查，缺了“代码怎么从开发走到生产”这一段，导致 `pipeline.md` §九 的「分支模型」永远只能填一句 `简化 Git Flow` 就交差。
+- `references/pipeline.md` §九：在「按项目定制的 6 个字段」表后补说明——分支模型不是填名字，线路形态、每条提升边准入、hotfix 回灌由 `env-promotion` 承接；这里只留字段占位与指针。同步修正该行「说明」列，点明“只填名称等于没定”。
+- `references/skills-integration.md`：新增「五个 skill 的交界」表，以及**顺序关系** `parallel-work`（开空间）→ 开发合并 → `env-promotion`（沿边提升、回灌）→ `release-ops`（主干占号打 tag）。顺序颠倒会让“生产是什么”失去唯一答案。
+- `SKILL.md` 描述与 Bundled Resources 指向该 reference 的新增内容。
+
+> 交接说明：`env-promotion` 是独立 skill（自包含，不 import 本 skill），本次只在本 skill 里留路由与指针，未复制其方法论。
+
 ## [1.13.0] - 2026-12-07
 
 ### 新增：阶段技能注册表（skill 路由与安装入口）

@@ -165,12 +165,14 @@ S10 不只是"清备忘录"，要同时关闭两个环：
 
 | 字段 | 说明 | 示例 |
 |------|------|------|
-| 分支模型 | feature/develop/release/master 或 trunk-based | 简化 Git Flow |
+| 分支模型 | 线路形态与拓扑；**定了要写全**，只填名称等于没定 | 简化 Git Flow；见 `env-promotion` |
 | tag 打在哪 | 正式 tag 只在 master / 或任意分支 | 功能 tag 仅 master，docs-v 可在 develop |
 | 版本号规则 | SemVer + alpha/beta 后缀 + 补丁来源 | `v0.4.0-alpha.1`、补丁由 `hotfix/*` |
 | 远端 | 单远端 or 多远端（Gitee + GitHub） | origin + github 双推 |
 | 帮助手册落点 | 前端内嵌目录 or `docs/help/` | `frontend/admin/src/help/docs/` |
 | 确认话术 | 精确到"环境 + 版本" | `确认部署 prod v1.72.11` |
+
+> **分支模型不只是填个名字**。这一格最容易写成 `简化 Git Flow` 就交差，结果“谁往哪合、合之前要什么、hotfix 回灌到哪”全在口头。线路形态、每条提升边的准入与回灌规则由 `env-promotion` 承接（安装后按其 `SKILL.md` 执行）；这里只保留字段占位与指针，不复制方法论——复制即双真源。
 
 ---
 

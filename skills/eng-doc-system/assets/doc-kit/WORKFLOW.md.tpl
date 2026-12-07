@@ -299,6 +299,7 @@ flowchart TD
 |-------------|-------|--------|------|--------------------------|
 | S3 技术设计，G3 设计门前 | `code-review` | 方案审查清单与留痕 | `suggest` | 从芸编仓库根执行 `./scripts/install.sh code-review --host <宿主>` |
 | S5 计划：出现并行任务 / 多会话 | `parallel-work` | 一任务一分支一 worktree、台账与交接 | `auto` | `./scripts/install.sh parallel-work --project <本项目路径> --host agents` |
+| S5 计划：定义或变更分支拓扑 / 多环境提升线路 | `env-promotion` | 开发→测试→预发→生产的分支提升线路、每条边的准入、hotfix 回灌 | `suggest` | `./scripts/install.sh env-promotion --project <本项目路径> --host agents` |
 | S6.5 提交发版 | `release-ops` | 远端占号、幂等 tag、补推分支、回滚决策 | `auto` | `./scripts/install.sh release-ops --host <宿主>` |
 | S7 测试验收 / PR 审查 | `code-review` | A/B/C 分级审查、四层触角、审查留痕 | `auto` | 同上 |
 | S10-R 周期审查 | `eng-doc-system`（本 skill） | 跨版本审查判据与台账 | `auto` | 已随本文档体系加载，无需另装 |
@@ -315,8 +316,6 @@ flowchart TD
 2. "发现"看宿主列出的可用 skill 元数据（`name` + `description`），不是看目录里有没有文件。新装通常要新开会话才被识别；Copilot / Gemini CLI 可用 `copilot skill list` / `gemini skills list` 自证。
 
 > 安装命令里的 `<宿主>` 取 `workbuddy` / `claude` / `codex` / `cursor` / `gemini` / `copilot` / `windsurf` / `trae` / `agents`；用 `./scripts/install.sh --list-hosts` 查落点。安装会写用户级或项目级目录，属**需人确认的动作**，agent 只给命令不代跑。
-
----
 
 ---
 

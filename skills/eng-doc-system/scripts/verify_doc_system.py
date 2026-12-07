@@ -200,6 +200,9 @@ WORKFLOW_CHECKS = {
     "DoD 分级": lambda t: "DoD" in t,
     "Mermaid 总览图": lambda t: "```mermaid" in t,
     "阶段技能注册表": lambda t: "阶段技能注册表" in t and all(m in t for m in ("`auto`", "`suggest`", "`manual`")),
+    # 注册表必须真的指到“提升线路”，而不只是列了任务空间与发版。
+    # 少了这一行，模板被改回去也没人发现——分支拓扑又重新退回“填个名字就交差”。
+    "注册表含环境提升线路": lambda t: "env-promotion" in t and "提升线路" in t,
 }
 
 SKIP_DIRS = {".git", ".workbuddy", "node_modules", "dist", "build"}

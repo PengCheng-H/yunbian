@@ -554,6 +554,16 @@ else
   fail "WORKFLOW.md 缺 S10-R 周期审查分支（人或 agent 都不会想到要审）"
 fi
 
+# 注册表必须指到环境提升线路。这条单列成**硬失败**而不是警告：
+# verify_doc_system.py 里同类缺项只记 warn、退出码仍是 0，等于模板被删掉也全绿；
+# 而「分支模型」正是历史上最容易退回"填个名字就交差"的一格（pipeline.md §九 长期只有 TODO）。
+if [ -f "$WF" ] && grep -q 'env-promotion' "$WF" 2>/dev/null \
+   && grep -q '提升线路' "$WF" 2>/dev/null; then
+  ok "WORKFLOW.md 注册表含 env-promotion 环境提升线路"
+else
+  fail "WORKFLOW.md 注册表缺 env-promotion 行（分支拓扑与多环境提升会退回口头约定）"
+fi
+
 rm -rf "$VC_TMP_AGENTS_DIR"
 
 # 9. CI 工作流可解析：run: 块里的 heredoc 顶格写会让 YAML 当成顶层键，
