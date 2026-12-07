@@ -44,7 +44,7 @@ Skill bodies follow the [Agent Skills open standard](https://agentskills.io), so
 ./scripts/install.sh eng-doc-system --host gemini     # Gemini CLI
 ./scripts/install.sh eng-doc-system --host copilot    # GitHub Copilot
 ./scripts/install.sh eng-doc-system --host windsurf   # Windsurf
-./scripts/install.sh eng-doc-system --host trae       # Trae
+./scripts/install.sh eng-doc-system --host trae       # Trae (auto-detects ~/.trae-cn vs ~/.trae)
 
 # One copy serving four hosts at once (Codex / Cursor / Gemini CLI / Copilot)
 ./scripts/install.sh eng-doc-system --host agents
@@ -52,6 +52,10 @@ Skill bodies follow the [Agent Skills open standard](https://agentskills.io), so
 # All hosts, or a specific project
 ./scripts/install.sh all --host all
 ./scripts/install.sh eng-doc-system --project /path/to/your-project
+
+# Sync several local hosts after a pull (authoritative version check included)
+./scripts/sync-local.sh                                # workbuddy + trae by default
+./scripts/sync-local.sh --hosts workbuddy,trae,claude
 
 ./scripts/install.sh --list-hosts                      # show every target path
 ```

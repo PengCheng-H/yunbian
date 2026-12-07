@@ -73,13 +73,39 @@ absent "$HOME/.workbuddy/skills" "--help / --list-hosts 不产生任何安装"
 
 echo "== 6. --host 映射到各宿主目录 =="
 use_home h6
-for hp in claude:.claude codex:.agents cursor:.cursor gemini:.gemini copilot:.copilot windsurf:.codeium/windsurf trae:.trae; do
+for hp in claude:.claude codex:.agents cursor:.cursor gemini:.gemini copilot:.copilot windsurf:.codeium/windsurf; do
   h="${hp%%:*}"; p="${hp#*:}"
   bash "$SRC/scripts/install.sh" code-review --host "$h" >"$T/h-$h.log" 2>&1
   chk 0 $? "--host $h rc=0"
   exists "$HOME/$p/skills/code-review/SKILL.md" "$h 落到 ~/$p/skills"
 done
 absent "$HOME/.workbuddy/skills/code-review" "--host 指定宿主时不污染 .workbuddy"
+
+echo "== 6a. trae 用户级按版本探测：无 ~/.trae-cn 时落国际版 ~/.trae =="
+use_home h6a
+bash "$SRC/scripts/install.sh" code-review --host trae >"$T/h-trae-intl.log" 2>&1; chk 0 $? "--host trae rc=0"
+exists "$HOME/.trae/skills/code-review/SKILL.md" "国际版落 ~/.trae/skills"
+absent "$HOME/.trae-cn/skills" "无 ~/.trae-cn 时不凭空创建国内版目录"
+
+echo "== 6a2. trae 用户级按版本探测：有 ~/.trae-cn 时落国内版（核心回归）=="
+# 这是 docs/8家实测清单.md 第四节记录的真问题：脚本原先写死 ~/.trae/skills，
+# 在只装国内版的机器上 rc=0、输出 installed，但 IDE 读的是 ~/.trae-cn，永远看不到。
+# 断言必须双向：落到 .trae-cn **并且**不再写无人读的 .trae。
+use_home h6a2
+mkdir -p "$HOME/.trae-cn"
+bash "$SRC/scripts/install.sh" code-review --host trae >"$T/h-trae-cn.log" 2>&1; chk 0 $? "--host trae（CN 存在）rc=0"
+exists "$HOME/.trae-cn/skills/code-review/SKILL.md" "国内版落 ~/.trae-cn/skills"
+absent "$HOME/.trae/skills" "不得再写无人读的 ~/.trae/skills"
+has '\[host=trae\]' "$T/h-trae-cn.log" ".install.json 仍记 host=trae"
+
+echo "== 6a3. trae 项目级两家同路径，与版本无关 =="
+use_home h6a3
+mkdir -p "$HOME/.trae-cn"
+bash "$SRC/scripts/install.sh" code-review --host trae --project "$T/proj-trae" >"$T/h-trae-proj.log" 2>&1
+chk 0 $? "trae 项目级 rc=0"
+exists "$T/proj-trae/.trae/skills/code-review/SKILL.md" "项目级落 <项目>/.trae/skills（CN 也一样）"
+absent "$T/proj-trae/.trae-cn" "项目级不产生 .trae-cn"
+absent "$HOME/.trae-cn/skills/code-review" "项目级安装不碰用户级"
 
 echo "== 6b. codex 必须落 .agents/skills，不得再写 .codex/skills =="
 # 依据：Codex 官方文档的发现路径只有 $CWD/.agents/skills、$CWD/../.agents/skills、

@@ -44,7 +44,7 @@ skill 本体遵循 [Agent Skills 开放标准](https://agentskills.io)，装到�
 ./scripts/install.sh eng-doc-system --host gemini     # Gemini CLI   ~/.gemini/skills
 ./scripts/install.sh eng-doc-system --host copilot    # Copilot      ~/.copilot/skills
 ./scripts/install.sh eng-doc-system --host windsurf   # Windsurf     ~/.codeium/windsurf/skills
-./scripts/install.sh eng-doc-system --host trae       # Trae         ~/.trae/skills
+./scripts/install.sh eng-doc-system --host trae       # Trae         自动探测 ~/.trae-cn 或 ~/.trae
 
 # 只装一份，同时服务 Codex / Cursor / Gemini CLI / Copilot
 ./scripts/install.sh eng-doc-system --host agents     # 通用共享路径 ~/.agents/skills
@@ -52,6 +52,10 @@ skill 本体遵循 [Agent Skills 开放标准](https://agentskills.io)，装到�
 # 一次装到全部宿主
 ./scripts/install.sh all --host all                    # 用户级
 ./scripts/install.sh all --host all --project /path     # 项目级
+
+# 多宿主日常同步（git pull 后一条命令刷完，并核对各副本版本）
+./scripts/sync-local.sh                                # 默认 workbuddy + trae
+./scripts/sync-local.sh --hosts workbuddy,trae,claude   # 指定宿主组合
 
 # 只装到某个项目（随项目走，团队 clone 即得）
 ./scripts/install.sh eng-doc-system --project /path/to/your-project

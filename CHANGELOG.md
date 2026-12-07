@@ -2,6 +2,14 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.28] - 2026-12-07
+
+- **修 `install.sh` 的 Trae 落点缺陷**：`--host trae` 原先写死用户级 `~/.trae/skills`，而 Trae 国内版读的是 `~/.trae-cn/skills`。在只装国内版的机器上，命令 **rc=0、打出 "installed"**，文件却落到 IDE 永远不看的位置——静默失效，比报错更危险。现改为按本机版本探测（存在 `~/.trae-cn` 即落 `~/.trae-cn/skills`，否则 `~/.trae/skills`）；项目级不受影响，两家同为 `<项目>/.trae/skills`。此路径规则由 Trae 自带 `skill-creator` 文档明确印证（"CN → `~/.trae-cn/skills`"、"Project skills are always `<workspaceFolder>/.trae/skills/`, including on CN"）。
+- **新增 `scripts/sync-local.sh`**：多宿主日常同步。`git pull --ff-only` → 依次 `install.sh` 到各宿主 → 逐个副本核对 `VERSION` 与 `.install.json` 是否一致。默认组合 `workbuddy + trae`，刻意**不**默认 `--host all`——那会在用不到的宿主目录铺一堆副本。`--dry-run` 只打印落点，`--no-pull` 跳过拉取。`--ff-only` 让本地分叉时**停下报错而非悄悄造 merge commit**，同步脚本不替人做合并决策。
+- **测试补 9 项并做反向验证**：`test-install.sh` 73 → **82** 项。新增 6a（无 `.trae-cn` 落国际版）、6a2（**有** `.trae-cn 必须落国内版，且不得再写无人读的 `~/.trae`）、6a3（项目级与版本无关）。用注入缺陷的方式反向验证过：把探测逻辑改回写死，恰好这两条断言变红（80 通过 / 2 失败），还原后 82/82——确认断言有真实约束力而非恒真。
+- **文档同步**：`docs/跨工具适配矩阵.md` 两处 Trae 条目从"在 CN 版上会装错"更新为"已修 + 探测规则"，验证状态改标"官方文档印证 + 落点实测"；README 中英文的 `--host trae` 注释与安装示例补上 `sync-local.sh`。
+- **验证**：`verify.sh` 0 错误 0 警告；install 82 / portable / release / push-main / version-claim / changelog 全过。
+
 ## [repo-v1.1.27] - 2026-12-07
 
 - 新增两个 skill：`parallel-work` 1.0.0（多分支与并行会话工作区）、`env-promotion` 1.0.0（环境提升线路）；`eng-doc-system` 1.12.1 → 1.14.0 接入阶段技能注册表与环境提升线路。skill 总数 3 → 5。

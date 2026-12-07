@@ -10,6 +10,9 @@
 #
 # 宿主：workbuddy（默认，向后兼容）| claude | codex | cursor | gemini | copilot | windsurf | trae | agents | all
 #
+# 注意 trae：用户级按本机版本自动探测——存在 ~/.trae-cn 时落到 ~/.trae-cn/skills
+# （国内版优先），否则 ~/.trae/skills。项目级两家同为 <项目>/.trae/skills。
+#
 # 行为：覆盖目标 skill 目录内同名文件（--delete 清掉已删除的旧模板），不碰其他 skill。
 # 元数据：装完在目标目录写 .install.json（来源仓库/commit/版本/时间），供 skill_selfcheck.sh 比对。
 set -euo pipefail
@@ -64,9 +67,21 @@ dest_root() {
     windsurf)
       if [ -n "$proj" ]; then printf '%s/.windsurf/skills\n' "$proj"
       else printf '%s/.codeium/windsurf/skills\n' "${HOME}"; fi ;;
-    # Trae 项目级读 .trae/skills；用户级 macOS/Linux 为 ~/.trae/skills。
-    # Trae CN（国内版）用户级是 ~/.trae-cn/skills，需要时用 --project 或手动改。
-    trae)      printf '%s/.trae/skills\n' "$base" ;;
+    # Trae 项目级读 .trae/skills（国际版与国内版**同路径**，无歧义，所以项目级
+    # 不做任何探测）。用户级两家分家：国际版 ~/.trae，国内版 ~/.trae-cn。
+    #
+    # 早先这里写死 ~/.trae/skills，在只装了国内版的机器上会**静默装到无人读的
+    # 目录**——命令 rc=0、输出"installed"，但 IDE 永远看不到。这是本仓库自己
+    # 的实测文档 docs/8家实测清单.md 第四节记录的真问题，故改为按实探测。
+    trae)
+      if [ -n "$proj" ]; then
+        printf '%s/.trae/skills\n' "$proj"
+      elif [ -d "${HOME}/.trae-cn" ]; then
+        # 国内版优先：本机若同时存在两版，CN 是实际在用的那个（trae 命令即 trae-cn）。
+        printf '%s/.trae-cn/skills\n' "${HOME}"
+      else
+        printf '%s/.trae/skills\n' "${HOME}"
+      fi ;;
   esac
 }
 
@@ -82,6 +97,12 @@ list_hosts() {
   printf '  %-10s 项目级 %s\n' "" "$(dest_root agents "<项目>")"
   printf '  %-10s 通用共享路径（不在 all 内）：Codex / Cursor / Gemini CLI / Copilot 都读。\n' ""
   printf '  %-10s 只装一份即服务这四家；codex 已指向同一目录，另装 agents 会重复。\n' ""
+  # Trae 用户级按版本探测：把「为什么落这里」摆到用户面前，避免装完不知所踪。
+  if [ -d "${HOME}/.trae-cn" ]; then
+    printf '\n'
+    printf '  注：检测到 ~/.trae-cn（Trae 国内版），trae 用户级落到 ~/.trae-cn/skills。\n'
+    printf '      Trae 国际版用户级是 ~/.trae/skills；项目级两家同为 <项目>/.trae/skills。\n'
+  fi
 }
 
 while [ $# -gt 0 ]; do
