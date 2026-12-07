@@ -2,6 +2,19 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.27] - 2026-12-07
+
+- 新增两个 skill：`parallel-work` 1.0.0（多分支与并行会话工作区）、`env-promotion` 1.0.0（环境提升线路）；`eng-doc-system` 1.12.1 → 1.14.0 接入阶段技能注册表与环境提升线路。skill 总数 3 → 5。
+
+- **新增 `parallel-work` 1.0.0**：同一仓库并行跑多个任务时，出事的往往不是写代码，而是工作区互相踩、分支说不清归属、会话断了接不上。把「一个任务 = 一条短命分支 + 一个独立 worktree + 一条本地台账」变成可执行动作：`SKILL.md` 6 条原则 + 6 步 Workflow；`references/branch-lifecycle.md`（命名、基线、rebase/merge 判据、合并走 PR + `merge-base` 校验、保护与删除判据）、`worktree-guide.md`（隔离边界、目录约定、环境补齐、反模式）、`coordination.md`（台账与交接）；`assets/session-handoff.md.tpl`；`scripts/task-worktree.sh` 的 `new`/`list`/`status`/`close` 幂等、拒绝覆盖目录、拒绝关闭脏 worktree、只移除 worktree 不删分支。**边界**：不管版本号——worktree 不隔离 `refs`，涉及发版仍须先按 `release-ops` 远端占号。
+- **新增 `env-promotion` 1.0.0**：补掉此前只有 `<!-- TODO -->` 占位符的空白——`references/pipeline.md` §九 的「分支模型」那格长期只能填一句「简化 Git Flow」就交差，「谁往哪合、合之前要什么、hotfix 回灌到哪」全在口头。给出三条线路（简化 GitFlow / trunk-based / 环境分支）的拓扑与选型判据——**以部署能力为准**，因为测试与开关能补、部署系统补不了；trunk-based 下回灌问题直接消失。每条提升边独立的准入、签核与留痕，强调**准入先于合并**（合完再补测等于环境已被污染）、签核人不能是提交者本人。`references/backflow.md` 区分「回灌」与「反向提升」反模式，hotfix 顺序固定为**修 → 回灌 → 删分支**。`scripts/promotion.sh` 的 `check`/`map`/`record` **只读**：不 merge、不 push、不改分支保护。
+- **`eng-doc-system` 1.12.1 → 1.13.0：阶段技能注册表**。工序地图一直回答了「走到哪一步、谁确认、产出什么」，却没回答「到这一步该叫哪个 skill」——结果要么 agent 全凭记忆漏掉现成能力，要么用户每次手动点名。生成的 `docs/WORKFLOW.md` 新增第六节作为**项目内唯一真源**（阶段 → skill → 执行模式 → 安装命令），`AGENTS.md` 与 `docs/README.md` 只放指针。三种模式写明语义：`auto` 未发现则**降级为 `suggest`、绝不假装执行**；`suggest` 只给命令等人确认；`manual` 仅点名。两条硬边界：`auto` 不跳过 skill 内的人工门禁；「发现」看宿主列出的 `name` + `description` 元数据，不是看目录里有没有文件。
+- **`eng-doc-system` 1.13.0 → 1.14.0：接入环境提升线路**。注册表加 S5 → `env-promotion`（`suggest`）；`pipeline.md` §九 补「分支模型不是填名字」的说明与指针；`skills-integration.md` 加五个 skill 的交界表与顺序关系 `parallel-work`（开空间）→ 提升 → `release-ops`（占号打 tag），顺序颠倒会让「生产是什么」失去两个答案。
+- **门禁补一个静默失效**：`verify_doc_system.py` 里同类缺项只记 warn、退出码仍 0，等于模板被删掉也全绿。已在 `verify.sh` 加**硬断言**——注册表必须含 `env-promotion` 与「提升线路」。做了正反两向验证：删行必红（`rc=1`）、还原必绿（`rc=0`），确认不是恒真断言。
+- **修一个真实缺陷**：`promotion.sh` 在 `ahead=0` 早退时把脏工作区判据吞掉了，导致脏工作区也能「通过」。已修并补回归断言固定该行为。
+- **体积如实记录**：`env-promotion` 摊平 ≈**8.1k** token（三份方法论，比执行型 skill 重，已是下限），`parallel-work` ≈5.3k，`eng-doc-system` 44.6k → **45.1k**；README 与跨工具矩阵同步。常驻式通道仍不建议装 `eng-doc-system`。
+- **验证**：`verify.sh` 0 错误 0 警告；每个提交单独检出后 `verify.sh` + `init_doc_system` + `verify_doc_system` 均 0（三个提交可独立 bisect）；install 73 / portable 49 / release 45 / push-main 19 / changelog / version-claim / parallel-work 9 / env-promotion 30 全过。
+
 ## [repo-v1.1.26] - 2026-12-06
 
 - 新增 `release-meta.yml`：CHANGELOG 结构校验 + 打 tag 自动建 Release，两个发版元数据缺口一起补；并补上 `repo-v1.0.1` 缺失的 CHANGELOG 条目。
