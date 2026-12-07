@@ -11,7 +11,14 @@
 
 存放与维护可复用 AI Skill 的仓库。每个 skill 是一份**可被 AI 编程助手按需加载的能力包**：一套方法论 + 可复制模板 + 可执行脚本。
 
-> **想直接看生成效果？** 移步 [yunbian-demo](https://github.com/PengCheng-H/yunbian-demo)——用 `eng-doc-system` 真实生成的完整 `docs/`（16 类文档 + 工序地图 + 门禁 + S10-R 周期审查 + 在线站点骨架），70 个文件一眼看懂。
+> **想直接看生成效果？** 有两个填满的示例，看哪个取决于你的项目形态：
+>
+> | 示例 | 形态 | 适合看什么 |
+> |------|------|-----------|
+> | [yunbian-demo](https://github.com/PengCheng-H/yunbian-demo) | 纯后端（`ui=false`）「芸编示例项目」 | **一份填好的文档该写多深**——待填标记从 185 处降到 2 处，每处都有归属 |
+> | [yunbian-web-demo](https://github.com/PengCheng-H/yunbian-web-demo) | 涉界面（`ui=true`）「订货台」Web 项目 | **发布运维篇** + 视觉与资源目录：5 个真实版本、发布回滚记录、S10-R 审查报告、视觉方案 |
+>
+> 两个都是 `eng-doc-system` 真实生成、按真实项目填满的，不是展示页也不是空骨架。
 
 当前收录：
 
