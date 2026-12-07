@@ -522,6 +522,18 @@ _CODE_REF_PLACEHOLDER = re.compile(
 # 不是文档目录。把代码路径纳入检查，等于让这条警告彻底失去可信度。
 _CODE_REF_CHECK_EXT = {".md", ".yml", ".yaml", ".json", ".csv", ".tsv"}
 
+# 历史台账：记录的是「接入当时/当时有什么」，不是「现在有什么」。
+#
+# `docs/adoption/00-接入盘点.md` 的判废四选项（保留/合并/改写/**废弃**）要求
+# 逐个写出旧文件路径——而"废弃"的那些**按定义就不存在了**。若照查，
+# 一份填得完全正确的接入盘点表必然报一堆悬空引用；反过来，为了不报警
+# 就只能不写路径，那这张表也就失去了唯一的价值（能追到具体文件）。
+#
+# 取舍：豁免整个 adoption 目录的悬空检查，代价是那里的路径笔误查不出来。
+# 接受这个代价——该文件在接入完成后即冻结，且它是**历史记录**，
+# 路径对不对不影响任何现行决策。
+_CODE_REF_HISTORICAL = ("docs/adoption/",)
+
 
 def check_code_refs(root: Path, md: Path, text: str, warnings: list[str]) -> None:
     """检查行内代码 `` `path/to/file.md` `` 是否真的存在。
@@ -541,6 +553,11 @@ def check_code_refs(root: Path, md: Path, text: str, warnings: list[str]) -> Non
         `docs/` 这个基准不能省——省了会把真实存在的文件报成悬空。
     """
     code_re = re.compile(r"`([^`\n]+)`")
+    try:
+        rel_md_early = md.relative_to(root).as_posix()
+    except ValueError:
+        rel_md_early = md.as_posix()
+    historical = any(rel_md_early.startswith(p) for p in _CODE_REF_HISTORICAL)
     doc_topic_dirs = [p for p in (root / "docs").glob("*") if p.is_dir()]
     seen = set()
     for m in code_re.finditer(text):
@@ -548,6 +565,8 @@ def check_code_refs(root: Path, md: Path, text: str, warnings: list[str]) -> Non
         if not raw or raw in seen:
             continue
         seen.add(raw)
+        if historical:
+            continue
         if raw.startswith(_CODE_REF_SKIP_PREFIX):
             continue
         if " " in raw or "\t" in raw:      # 命令，不是文件

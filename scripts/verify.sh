@@ -470,6 +470,25 @@ python3 "$VERIFY" "$UI_TMP/carrier" 2>&1 | grep -qE '缺 [0-9]+ 个文件' \
   || fail "删掉必备的 export/web/ 不报警——豁免范围过宽，会放过真正的缺文件"
 
 
+# `adoption/00-接入盘点.md` 要求逐行写出「接入前有哪些旧文件」以及判废去向，
+# 判为「废弃/合并」的那些**按定义就不存在了**。原来的悬空引用检查照查，
+# 于是一份填得完全正确的接入盘点表必然报一堆悬空——为了不报警只能不写路径，
+# 而"能追到具体文件"正是这张表唯一的价值。豁免只限 adoption/ 目录，
+# 其他位置的悬空引用照旧要报。
+echo "== 接入盘点表的旧文件路径不作悬空引用 =="
+mkdir -p "$UI_TMP/hist" && python3 "$INIT" "$UI_TMP/hist" --name 演示 >/dev/null 2>&1 \
+  || fail "历史台账场景 init 失败"
+printf '\n参考 `docs/旧需求.md` 与 `docs/已废弃接口.md`\n' >> "$UI_TMP/hist/docs/adoption/00-接入盘点.md"
+printf '\n参考 `docs/这个真的不存在.md`\n' >> "$UI_TMP/hist/docs/note.md"
+_hist_out="$(python3 "$VERIFY" "$UI_TMP/hist" 2>&1 || true)"
+printf '%s' "$_hist_out" | grep -q '悬空引用: docs/adoption/00-接入盘点.md' \
+  && fail "接入盘点表里记录旧文件路径被当成悬空引用（会导致没人敢写路径，表就失去价值）" \
+  || ok "接入盘点表记录已废弃的旧文件路径不算悬空"
+printf '%s' "$_hist_out" | grep -q '悬空引用: docs/note.md' \
+  && ok "adoption/ 之外的真实悬空引用仍会报警（豁免范围没有过大）" \
+  || fail "adoption/ 之外的真实悬空引用不报了——豁免范围过宽"
+
+
 # 这类漏网单看目录存不存在查不出来——文件都在，只是内容还在描述一套不存在的落点。
 if printf '%s' "$(grep -hE '^\| S3 |^\| S9 |S3 技术设计|G3 设计门' \
      "$UI_TMP/noui/docs/README.md" "$UI_TMP/noui/docs/WORKFLOW.md" 2>/dev/null)" \
