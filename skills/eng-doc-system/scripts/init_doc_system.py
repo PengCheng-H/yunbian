@@ -285,6 +285,106 @@ def fix_exec_bit(path: Path, dst_rel: str, repaired: list[str]) -> None:
     repaired.append(dst_rel)
 
 
+def prune_stale_outputs(target: Path, absent: tuple[str, ...], pruned: list[str],
+                        old_mode: str = "full", old_ui: bool = True) -> None:
+    """删掉「本模式不该有、但上一轮生成时留下了」的产物。
+
+    为什么需要这一步：`--ui yes` 生成的项目改跑 `--ui no`（或 full 改跑 lite）时，
+    生成器只负责"写该有的"，从来不负责"删不该有的"。结果是项目嘴上说
+    "本项目不涉界面"，目录里却还躺着 `design/05-视觉方案.md` 和整套 `assets/`——
+    **两份互相矛盾的信号**。实测踩到：芸编自身没有界面，`--ui no` 重跑后
+    视觉方案 39 处 TODO 与 13 个空资源目录原样还在，verify 于是继续按
+    "涉界面"提醒，永远消不掉。
+
+    **只删仍未改动的模板产物**。判定方式是「拿旧参数重新渲染一遍，逐字节比对」——
+    相等就是没人填过，可以删；不等说明用户写过东西，**一律保留**。
+    生成器无权判断"你写的这份视觉方案已经没用了"，那必须由人决定。
+
+    注意 old_mode / old_ui 必须是**上一轮**的参数（从台账读），不是本轮。
+    用本轮参数去渲染比对永远不相等，于是什么都删不掉——这正是本函数第一版的错。
+    """
+    if not absent:
+        return
+    import shutil as _shutil
+
+    def _is_untouched(f: Path) -> bool | None:
+        """True=未改动可删；False=用户填过；None=找不到模板/读不了（保守不删）。"""
+        tpl = _template_for_output(f, target)
+        if tpl is None:
+            return None
+        try:
+            cur = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        if not cur.strip():
+            return True
+        try:
+            want = _render(tpl, old_mode, target.name,
+                           f.relative_to(target).as_posix(), old_ui)
+        except (OSError, ValueError):
+            return None
+        return cur == want
+
+    for rel in absent:
+        p = target / rel
+        if not p.exists():
+            continue
+        if p.is_dir():
+            files = [f for f in p.rglob("*") if f.is_file()]
+            if not files:
+                _shutil.rmtree(p)
+                pruned.append(f"{rel.rstrip('/')}/（空目录）")
+                continue
+            verdicts = [(f, _is_untouched(f)) for f in files]
+            deletable = [f for f, v in verdicts if v is True]
+            kept_cnt = len(files) - len(deletable)
+            if not deletable:
+                continue
+            for f in deletable:
+                f.unlink()
+            # 清掉因此变空的目录（含空子目录链）
+            for d in sorted((x for x in p.rglob("*") if x.is_dir()),
+                            key=lambda x: len(x.parts), reverse=True):
+                if not any(d.iterdir()):
+                    d.rmdir()
+            if not any(p.iterdir()):
+                p.rmdir()
+                pruned.append(f"{rel.rstrip('/')}/（整目录，{len(deletable)} 个文件均未改动）")
+            else:
+                pruned.append(f"{rel.rstrip('/')}/（删 {len(deletable)} 个未改动的模板文件，"
+                              f"保留 {kept_cnt} 个你填过的）")
+        else:
+            if _is_untouched(p) is True:
+                p.unlink()
+                pruned.append(rel)
+
+
+def _template_for_output(path: Path, target: Path) -> Path | None:
+    """反查某个产物文件对应的模板。找不到返回 None（不删来源不明的文件）。
+
+    `dst_rel_for` 的正向映射是：`_root/x` → `x`，其余 `p` → `docs/p`，末尾去 `.tpl`。
+    这里做逆运算，且必须覆盖两种命名（`x.tpl` 与 `x.md.tpl` 都存在）。
+    """
+    try:
+        rel = path.relative_to(target).as_posix()
+    except ValueError:
+        return None
+
+    cands: list[Path] = []
+    if rel.startswith("docs/"):
+        inner = rel[len("docs/"):]
+        cands.append(KIT / (inner + ".tpl"))
+        cands.append(KIT / (inner + ".md.tpl"))
+    else:
+        cands.append(KIT / "_root" / (rel + ".tpl"))
+        cands.append(KIT / (rel + ".tpl"))
+        cands.append(KIT / (rel + ".md.tpl"))
+    for c in cands:
+        if c.is_file():
+            return c
+    return None
+
+
 def backup_before_force(target: Path, dst_rels: list[str]) -> Path | None:
     """--force 覆盖前，把将被覆盖的**已有文件**快照到备份目录。
 
@@ -624,10 +724,16 @@ def write_manifest(target: Path, name: str, mode: str, created: list[str], kept:
         manifest = dict(old)
         manifest["skill"] = "eng-doc-system"
         manifest.setdefault("project", name)
+        # mode / ui 是「项目当前形态」而非「本次调用参数」：只要调用方显式给了，
+        # 就该更新。此前只在 --force 时更新，导致 `--ui no` 重跑后顶层 ui 仍是 true，
+        # verify 继续按"涉界面"校验并要求视觉方案，而视觉方案已被裁掉——项目永远无法收敛。
+        # version 仍只在 --force 时更新（那是"骨架整体版本"，增量补文件不算升级）。
+        if force or manifest.get("mode") != mode:
+            manifest["mode"] = mode
+        if force or bool(manifest.get("ui", True)) != ui:
+            manifest["ui"] = ui
         if force:
             manifest["version"] = cur
-            manifest["mode"] = mode
-            manifest["ui"] = ui
             manifest["generated_at"] = now
         hist = manifest.get("history")
         manifest["history"] = (hist if isinstance(hist, list) else []) + [entry]
@@ -716,7 +822,18 @@ def main() -> int:
         return 2
 
     name = args.name.strip() if args.name else target.name
-    created, kept, skipped, repaired = [], [], [], []
+    created, kept, skipped, repaired, pruned = [], [], [], [], []
+
+    # 上一轮的参数：清理陈旧产物时要拿它渲染比对（用本轮参数永远比不相等）。
+    old_mode, old_ui = "full", True
+    _old_manifest = target / MANIFEST_REL
+    if _old_manifest.is_file():
+        try:
+            _om = json.loads(_old_manifest.read_text(encoding="utf-8"))
+            old_mode = _om.get("mode") or "full"
+            old_ui = bool(_om.get("ui", True))
+        except (OSError, ValueError):
+            pass
 
     # --force 会全量重生成，把用户已填的内容换回模板。先算出「内容真的会变」的清单并备份，
     # 再动任何文件——顺序反了就等于"先毁再备份"。
@@ -811,6 +928,12 @@ def main() -> int:
             claude.write_text(CLAUDE_POINTER, encoding="utf-8")
             created.append("CLAUDE.md")
 
+    # 反过来：本模式不生成的产物，如果上一轮留下来了，要清掉。
+    # 放在写台账之前——先清掉"不该有的"，再记"现在是什么状态"，
+    # 否则台账说"不涉界面"而文件还在，两份信号互相矛盾。
+    prune_stale_outputs(target, absent_outputs(args.mode, args.ui), pruned,
+                        old_mode=old_mode, old_ui=old_ui)
+
     write_manifest(target, name, args.mode, created, kept, force=args.force, ui=args.ui)
 
     print(f"工程文档体系已生成到: {target}")
@@ -837,6 +960,10 @@ def main() -> int:
         print(f"\n顺手修好 {len(repaired)} 个脚本的执行位（历史缺陷，内容未改）:")
         for f in repaired:
             print(f"  + {f}  → 现在可以直接 ./{f} 运行")
+    if pruned:
+        print(f"\n清掉 {len(pruned)} 项本模式不该有的陈旧产物（只删未改动的模板副本）:")
+        for f in pruned:
+            print(f"  - {f}")
     print("\n下一步：")
     if kept:
         print("  0. ⚠️ 检测到既有文件（存量项目）：不要到此为止。先跑")
