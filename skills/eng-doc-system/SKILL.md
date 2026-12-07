@@ -2,7 +2,7 @@
 name: eng-doc-system
 description: 为软件项目建立工程文档体系与人机协同交付流水线：单一真源、AGENTS 边界、S0–S10 工序、阶段技能注册表（何时调用/安装其他 skill，含分支拓扑与环境提升线路的落点）、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。触发：补文档、梳理老项目文档、建文档规范、AGENTS.md、编排研发流程、阶段技能调用、定期审查、不抢 tag。
 metadata:
-  version: 1.14.3
+  version: 1.14.4
   agent_created: true
 ---
 

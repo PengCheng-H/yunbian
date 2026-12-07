@@ -386,6 +386,18 @@ def check_manifest(root: Path, problems: list[str], warnings: list[str]) -> None
                 msg += f"\n      …另有 {len(missing) - len(shown)} 个"
             msg += ("\n    补齐方式：重跑 init（默认不覆盖已存在文件，只补新的）——"
                     "不必加 --force，加了会重写你已填的内容（虽然会先备份）")
+        else:
+            # 版本落后但一个文件都不缺：这不是「需要迁移」，是「台账版本号没跟上」。
+            # 原先这条分支只说「迁移由人决定」，而人手里没有任何可执行动作——
+            # 补文件？没文件可补。跑 init？只往 history 追加，顶层 version 不动。
+            # 于是只能忽略这条警告、手工改 JSON、或者上 --force 把已填内容全重写，
+            # 三种都不叫迁移。这类「警告说得对但没有出路」正是本项目反复修的东西，
+            # 所以这里必须给出确定结论与具体动作。
+            msg += (f"\n    但不缺任何文件——骨架的实际能力已与 {cur} 对齐，"
+                    "只是台账版本号没跟上。\n"
+                    "    处理方式：把 docs/.doc-system.json 的 \"version\" 改成 "
+                    f"{cur}（history 保留原记录，别删）。\n"
+                    "    不必跑 --force：它会重写你已填的全部内容。")
         warnings.append(msg)
         return
 

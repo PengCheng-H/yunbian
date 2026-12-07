@@ -481,6 +481,43 @@ python3 "$VERIFY" "$UI_TMP/carrier" 2>&1 | grep -qE '缺 [0-9]+ 个文件' \
   || fail "删掉必备的 export/web/ 不报警——豁免范围过宽，会放过真正的缺文件"
 
 
+# 骨架版本落后但一个文件都不缺时，警告必须给出**可执行动作**。
+# 原先这条分支只说「迁移由人决定」，而人手里没有任何动作可做：没有文件要补，
+# 跑 init 只会往 history 追加（顶层 version 不动），上 --force 会把已填内容全重写。
+# 于是这条警告的实际处理方式是「忽略它」或「手工改 JSON」——前者让警告失去意义，
+# 后者没人知道该改什么。警告说得对但没有出路，等于没说。
+echo "== 骨架版本落后但零缺文件时给出确切动作 =="
+mkdir -p "$UI_TMP/behind" && python3 "$INIT" "$UI_TMP/behind" --name 演示 >/dev/null 2>&1 \
+  || fail "版本落后场景 init 失败"
+# 只把台账版本改低，文件一个不删——模拟「迁移做完了但版本号忘了跟」
+python3 - "$UI_TMP/behind/docs/.doc-system.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+m = json.load(open(p, encoding="utf-8"))
+m["version"] = "1.0.0"
+json.dump(m, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+_behind_out="$(python3 "$VERIFY" "$UI_TMP/behind" 2>&1 || true)"
+printf '%s' "$_behind_out" | grep -q '缺 [0-9]* 个当前版本应有的文件' \
+  && fail "零缺文件时仍报「缺文件」（会把人引去跑 --force，重写已填内容）" \
+  || ok "零缺文件时不谎报缺文件"
+printf '%s' "$_behind_out" | grep -q '把 docs/.doc-system.json 的 "version" 改成' \
+  && ok "零缺文件时给出确切动作（改台账 version，别跑 --force）" \
+  || fail "零缺文件时只说「迁移由人决定」，没给出任何可执行动作——警告等于噪音"
+printf '%s' "$_behind_out" | grep -q '不必跑 --force' \
+  && ok "明确劝阻 --force（它会重写已填内容）" \
+  || fail "没提醒 --force 会重写已填内容——人很可能顺手用它"
+# 反向：真有缺文件时，必须回到「列出缺哪些 + 重跑 init」，不能说「不缺文件」
+mv "$UI_TMP/behind/docs/optimizations.md" "$UI_TMP/behind/_moved.md"
+_behind2="$(python3 "$VERIFY" "$UI_TMP/behind" 2>&1 || true)"
+printf '%s' "$_behind2" | grep -q '缺 1 个当前版本应有的文件' \
+  && ok "真有缺文件时仍列清单（新分支没有盖掉原行为）" \
+  || fail "真有缺文件时不再列清单——新分支盖掉了原行为"
+printf '%s' "$_behind2" | grep -q '把 docs/.doc-system.json 的 "version" 改成' \
+  && fail "有缺文件时却说「不缺文件」，会让人只改版本号而不补文件" \
+  || ok "有缺文件时不谎称不缺"
+
+
 # `adoption/00-接入盘点.md` 要求逐行写出「接入前有哪些旧文件」以及判废去向，
 # 判为「废弃/合并」的那些**按定义就不存在了**。原来的悬空引用检查照查，
 # 于是一份填得完全正确的接入盘点表必然报一堆悬空——为了不报警只能不写路径，
