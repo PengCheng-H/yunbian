@@ -2,6 +2,15 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.34] - 2026-12-07
+
+- **查清「tag 和 main 不一条线」的真实来源：本地是损坏的浅克隆，不是仓库历史分叉**。`.git/shallow` 里堆了 5 个 graft 边界点，其中一个是当时的 `HEAD` 自己。graft 边界会被 git 当成根提交，于是两条最基本的判断全部反向：`git rev-list --count HEAD` 返回 **1**（真实 43），`git merge-base --is-ancestor` 把早已在主线内的 `repo-v1.1.30` 判成「不在 main 上」。此前把它归因为「显示层错觉」只对了一半——**GitHub 的 Tags 页排序确实会误导，但本机这条更狠：它让本地命令直接说谎**。
+- **修复方式**：备份 `.git/shallow` 后删除（父提交对象本地齐全），历史立即恢复为 43 个提交；`git fsck --connectivity-only` 只有 dangling（旧分支残留，正常），无 missing。复核全部 32 个 tag —— **无一例外都是 `main` 的祖先**，仓库历史从未分叉。
+- **`AGENTS.md` §3.5 补第三条历史提醒**：读拓扑之前先确认 `git rev-parse --is-shallow-repository` 为 `false`。附诊断与修复命令，并记下 `git fetch --unshallow` 在多会话同时操作该仓库时会报 `shallow file has changed since we read it`——**那是并发写冲突，不是网络问题**，等对方结束再重试；若不看这条，很容易误判成「远端拒绝」而去改远端配置。
+- **`verify.sh` 新增 §4d「本地仓库视图完整性」**，把这类静默失效挡在门禁上：非浅克隆判 ✓；`CI=true` 时视为 `actions/checkout` 的默认行为，判 ✓ 不算错；本地边界点 **>1 判错误**（历史命令已不可信，此时任何线路结论都是假的），边界点 1 判警告。**为什么用边界点数量而不是布尔**：CI 拉下来就是 1 个边界点的正常浅克隆，一刀切会让 CI 永远红；而多个边界点只可能来自反复 `--depth` fetch，那是本地视图被切碎的确定性证据。
+- **反向验证**（不只跑绿）：注入 3 个边界点的 `.git/shallow` → §4d 判错、`verify.sh` rc=1；删除后 → 恢复 0 错 0 警。这样断言才证明得了自己会在缺陷下变红。
+- 门禁全绿：`verify.sh --strict` 0 错 0 警；install 82 / portable 49 / release 45 / push-main 19 / 版本号抢占 / CHANGELOG 自测全过。
+
 ## [repo-v1.1.33] - 2026-12-07
 
 - **补上 `repo-v1.1.32` 漏提交的实现，修复 main 红灯**。`verify.sh` 里「`--ui no` 重跑后清理陈旧产物」的三条断言已随上一提交进库，但对应的 `init_doc_system.py` 实现（`prune_stale_outputs` 与 `_template_for_output`）留在工作区未提交——**断言在等实现**。本地因为工作区带着那份未提交代码而全绿，CI 拉已提交版本则红：`✗ --ui no 重跑后视觉方案仍在`、`✗ assets/ 仍在`、`✗ 台账 ui=True`（ubuntu 与 macos 双平台各 3 条）。

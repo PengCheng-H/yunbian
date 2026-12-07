@@ -187,6 +187,36 @@ else
   fi
 fi
 
+# 4d. 本地仓库视图必须完整。
+# 为什么加这条：**损坏的浅克隆会让线路判断全部反过来**，而它不报任何错。
+# 实测踩过：.git/shallow 里堆了 5 个 graft 边界点（含当时的 HEAD），于是
+#   git rev-list --count HEAD      -> 1        （真实是 43）
+#   git merge-base --is-ancestor   -> 早在主线内的老 tag 被判「不在 main 上」
+# 结论看起来像"历史全断了/tag 全飘了"，实际只是本地视图残缺——人会被这个假象
+# 带着去改分支模型。所以必须在门禁里先把它判掉，再谈线路。
+# CI 的 checkout 默认也是浅克隆（fetch-depth: 1），故 CI 上判为提示而非错误。
+echo ""
+echo "== 本地仓库视图完整性 =="
+if ! git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+  warn "无法读取 git 元数据，跳过视图完整性检查"
+elif [ "$(git -C "$REPO_ROOT" rev-parse --is-shallow-repository 2>/dev/null || echo unknown)" = "false" ]; then
+  ok "非浅克隆，历史命令可信"
+else
+  # 边界点数量是关键信号：1 个可能只是 CI 刚拉下来的正常形态；
+  # 多个且持续存在，说明本地视图已被反复 --depth fetch 切碎。
+  n_graft=0
+  if [ -f "$REPO_ROOT/.git/shallow" ]; then
+    n_graft=$(wc -l <"$REPO_ROOT/.git/shallow" | tr -d ' ')
+  fi
+  if [ "${CI:-}" = "true" ]; then
+    ok "CI 浅克隆（边界点 ${n_graft} 个），符合 actions/checkout 默认行为"
+  elif [ "${n_graft:-0}" -gt 1 ]; then
+    fail "本地是浅克隆且边界点 ${n_graft} 个——历史命令会失真（rev-list 会算短、merge-base 会判错）。按 AGENTS.md §3.5 末尾修复后再跑门禁"
+  else
+    warn "本地是浅克隆（边界点 ${n_graft:-0} 个），线路类判断不可信；建议按 AGENTS.md §3.5 末尾解除"
+  fi
+fi
+
 # 5. 模板内部链接（.tpl 之间）
 echo ""
 echo "== 模板内部链接 =="python3 - "$SKILLS_DIR" <<'PY'

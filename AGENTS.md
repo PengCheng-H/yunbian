@@ -127,6 +127,25 @@ git rev-list --count <tag>^{}..main               # tag 落后 main 几个提交
 git merge-base --is-ancestor <tag>^{} main && echo "在主线内"   # 是否祖先
 ```
 
+**第三条：先确认不是浅克隆，否则上面三条命令全在说谎。**
+
+```bash
+git rev-parse --is-shallow-repository   # 必须输出 false
+```
+
+浅克隆（`.git/shallow` 存在）会把 graft 边界点当成"根提交"，于是 `rev-list --count` 把每条线都算成很短、`merge-base` 直接找不到公共祖先。本仓库实测踩过：`.git/shallow` 里堆了 5 个边界点（含当时的 `HEAD`），`git rev-list --count HEAD` 返回 **1**，`--is-ancestor` 对早在主线内的老 tag 判 **false**——看起来像"历史全断了"，实际只是本地视图残缺。
+
+修复（**不要 `rm` 了事，先确认对象齐全**）：
+
+```bash
+cp .git/shallow /tmp/shallow.bak     # 留后路
+rm .git/shallow                      # 摘掉 graft 标记
+git rev-list --count HEAD            # 若父提交对象都在本地，这里直接是真实提交数
+git fsck --connectivity-only         # 有 dangling 属正常（旧分支残留），但只要没有 missing 就说明对象完整
+```
+
+若摘掉后出现 `missing commit`，说明确实是靠浅克隆拿到的稀疏对象，这时才需要 `git fetch --unshallow origin`。注意 `--unshallow` 在别的会话同时读写该仓库时会报 `shallow file has changed since we read it`——那是并发写冲突，不是网络问题，等对方结束再重试。
+
 ## 4. 常用命令
 
 ```bash
