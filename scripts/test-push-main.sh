@@ -25,7 +25,16 @@ remote_head() { git --git-dir="$T/remote.git" rev-parse refs/heads/main 2>/dev/n
 
 git init -q --bare "$T/remote.git"
 git --git-dir="$T/remote.git" symbolic-ref HEAD refs/heads/main
-git clone -q "$T/remote.git" "$T/w"
+# 这里故意 clone 一个**空** bare 仓库：首推场景的定义就是「远端还没有 main」。
+# git 会因此打印 "warning: You appear to have cloned an empty repository."，
+# 那是预期行为而非问题——但混在测试输出里会被误读成失败信号。
+# 只过滤这一句特定提示，不过滤 stderr：真失败（如路径不存在 rc=128）的错误信息
+# 必须原样保留，否则排查时只能看到一句「静默失败」。
+_clone_out="$(git clone -q "$T/remote.git" "$T/w" 2>&1)" || {
+  printf '%s\n' "$_clone_out" | grep -v "cloned an empty repository" >&2
+  exit 1
+}
+printf '%s\n' "$_clone_out" | grep -v "cloned an empty repository" >&2 || true
 cd "$T/w"
 mkdir -p scripts && cp "$SRC/scripts/push-main.sh" scripts/
 printf 'init\n' > README.md

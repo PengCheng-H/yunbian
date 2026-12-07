@@ -373,7 +373,47 @@ for f in docs/assets/design-src docs/assets/mockups docs/versions/assets; do
 done
 ok "lite 资源目录取舍正确（保留 export/icons/fonts，跳过 design-src/mockups）"
 
-# 裁剪要彻底：--ui no 的产物里，工序表/Mermaid/门禁都不该再把 assets 与视觉方案写成"产物"。
+# 裁剪不是"少生成"，还包括"把上一轮多生成的清掉"。
+# 缺了这条，一个先按默认（涉界面）生成、后判明没有界面的项目，会永远带着
+# 05-视觉方案.md 与整套 assets/ —— 文档说"本项目不涉界面"，目录里却躺着一份
+# 视觉契约，两份信号互相矛盾；而且 verify 会继续按"涉界面"念叨，永远消不掉。
+echo "== --ui no 重跑清理陈旧产物 =="
+mkdir -p "$UI_TMP/prune" && python3 "$INIT" "$UI_TMP/prune" --name 演示 >/dev/null 2>&1 \
+  || fail "清理场景 init 失败"
+[ -f "$UI_TMP/prune/docs/design/05-视觉方案.md" ] || fail "清理场景前提不成立（yes 未生成视觉方案）"
+python3 "$INIT" "$UI_TMP/prune" --name 演示 --ui no >/dev/null 2>&1 \
+  || fail "--ui no 重跑失败"
+[ -e "$UI_TMP/prune/docs/design/05-视觉方案.md" ] \
+  && fail "--ui no 重跑后视觉方案仍在（陈旧产物未清理，项目永远无法收敛到非界面形态）"
+[ -e "$UI_TMP/prune/docs/assets" ] \
+  && fail "--ui no 重跑后 assets/ 仍在（陈旧产物未清理）"
+[ -d "$UI_TMP/prune/docs/design" ] \
+  || fail "清理视觉方案时误删了整个 design/ 目录"
+[ -f "$UI_TMP/prune/docs/design/01-系统架构设计.md" ] \
+  || fail "清理视觉产物时误删了 design 下其他文档"
+m_prune="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ui"])' \
+  "$UI_TMP/prune/docs/.doc-system.json" 2>/dev/null || echo MISSING)"
+[ "$m_prune" = "False" ] && ok "--ui no 重跑清理视觉产物且台账同步为 ui=false" \
+  || fail "--ui no 重跑后台账 ui=${m_prune}（未同步，verify 会继续按涉界面校验）"
+
+# 反向：**用户填过内容的文件必须保留**。生成器无权判断"你写的这份视觉方案没用了"。
+# 这条与上一条互补——只有上一条的话，实现可以是"无脑删整个目录"，那会毁数据。
+echo "== --ui no 重跑不毁用户内容 =="
+mkdir -p "$UI_TMP/keep" && python3 "$INIT" "$UI_TMP/keep" --name 演示 >/dev/null 2>&1 \
+  || fail "保留场景 init 失败"
+MARK="${UI_MARK:-USER_VISUAL_CONTENT_MARK}"
+printf '\n%s\n' "$MARK" >> "$UI_TMP/keep/docs/design/05-视觉方案.md"
+printf '\n%s\n' "$MARK" >> "$UI_TMP/keep/docs/assets/icons/README.md"
+python3 "$INIT" "$UI_TMP/keep" --name 演示 --ui no >/dev/null 2>&1 \
+  || fail "保留场景 --ui no 重跑失败"
+grep -q "$MARK" "$UI_TMP/keep/docs/design/05-视觉方案.md" 2>/dev/null \
+  && ok "填过内容的视觉方案被保留（不因裁剪而毁用户数据）" \
+  || fail "填过内容的视觉方案被删了——裁剪必须只删未改动的模板副本"
+grep -q "$MARK" "$UI_TMP/keep/docs/assets/icons/README.md" 2>/dev/null \
+  && ok "填过内容的 assets 子文件被保留，同目录其余模板副本已清理" \
+  || fail "填过内容的 assets 子文件被删了（整目录 rmtree，未逐文件判定）"
+
+
 # 这类漏网单看目录存不存在查不出来——文件都在，只是内容还在描述一套不存在的落点。
 if printf '%s' "$(grep -hE '^\| S3 |^\| S9 |S3 技术设计|G3 设计门' \
      "$UI_TMP/noui/docs/README.md" "$UI_TMP/noui/docs/WORKFLOW.md" 2>/dev/null)" \

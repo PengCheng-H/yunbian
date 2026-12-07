@@ -8,8 +8,14 @@
 #
 # 用法：
 #   ./scripts/verify-changelog.py            # 校验仓库根 CHANGELOG.md
+#   ./scripts/verify-changelog.py --verbose  # 额外列出已申明的历史特例（默认静默）
 #   ./scripts/verify-changelog.py FILE       # 校验指定文件（自测用）
 #   ./scripts/verify-changelog.py --tag NAME # 额外校验该 tag 必须有条目
+#
+# 关于两种「不是错误」的提示，语义不同，处理方式也不同：
+#   ⚠ 待处理提示：正常中间态（如最新条目尚未打 tag），发版后自行消失。
+#   · 已申明的历史特例：已决策、永久不会消失（如 v1.1.7/8/9 不打 tag 补标）。
+#     这类默认**不打印**——恒定噪音会让警告数量失去意义，真正的警告被淹没。
 #
 # 退出码：0 通过 / 1 校验失败 / 2 参数错误
 
@@ -65,6 +71,15 @@ def main(argv):
         print(__doc__ or "verify-changelog.py")
         return 0
 
+    # --verbose：把「已决策的永久历史事实」也列出来（默认静默）。
+    # 为什么要这条：v1.1.7/8/9 的 tag 永远不会有（已决策不补标），若每次都打印
+    # 警告，就等于养着 3 条**永远消不掉**的警告——真正的警告会被这 3 条淹没。
+    # 警告的价值在于「数量有意义」，恒定的噪音会让它失值。
+    verbose = False
+    args = [a for a in args if a != "--verbose"]
+    if "--verbose" in argv[1:]:
+        verbose = True
+
     expect_tag = None
     if len(args) >= 2 and args[0] == "--tag":
         expect_tag = args[1]
@@ -100,6 +115,7 @@ def main(argv):
 
     errs = []
     warns = []
+    quiet_notes = []
 
     # ---- 1. 标题语法 ----
     for s in sections:
@@ -176,8 +192,10 @@ def main(argv):
             for t in sorted(documented - actual):
                 s = next(x for x in good if x["tag"] == t)
                 if s["declared_no_tag"]:
-                    warns.append(
-                        f"[{t}] 有条目无 tag，已标注原因（历史特例，不报错）"
+                    # 已申明的历史特例：不是「待处理」，是「已决策的永久事实」。
+                    # 默认静默，--verbose 时列出，避免养出永远消不掉的恒定噪音。
+                    quiet_notes.append(
+                        f"[{t}] 有条目无 tag（已申明原因，历史特例）"
                     )
                 elif t == newest:
                     warns.append(
@@ -193,6 +211,9 @@ def main(argv):
         errs.append(f"指定校验的 tag {expect_tag} 在 CHANGELOG 中找不到条目")
 
     # ---- 输出 ----
+    if verbose:
+        for q in quiet_notes:
+            print(f"  · {q}")
     for w in warns:
         print(f"  ⚠ {w}")
     if errs:
@@ -203,8 +224,13 @@ def main(argv):
 
     n = len(good)
     print(f"  ✓ {n} 条条目结构合法（标题 / 倒序 / 无重复 / 日期真实 / 正文可派生）")
+    if quiet_notes and not verbose:
+        print(
+            f"  · {len(quiet_notes)} 条已申明的历史特例未列出"
+            f"（--verbose 查看；不是待处理项，不会消失）"
+        )
     if warns:
-        print(f"  ⚠ {len(warns)} 条历史特例（已申明未打 tag 的原因）")
+        print(f"  ⚠ {len(warns)} 条待处理提示")
     print("CHANGELOG 校验通过")
     return 0
 
