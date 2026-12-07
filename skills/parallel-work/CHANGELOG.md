@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to `parallel-work` are documented here. Format follows Keep a Changelog.
+
+## [1.0.0] - 2026-12-07
+
+### Added
+
+- 初始版本：多分支 / 并行会话 worktree 规范。
+- `references/branch-lifecycle.md`：分支命名、基线、同步、合并与删除判据。
+- `references/worktree-guide.md`：隔离边界、目录约定、环境补齐与反模式。
+- `references/coordination.md`：任务台账、会话交接、与版本号抢占的关系。
+- `assets/session-handoff.md.tpl`：会话交接块模板。
+- `scripts/task-worktree.sh`：`new` / `list` / `status` / `close` 四个子命令，幂等且拒绝关闭脏工作区。
+- `scripts/test-task-worktree.sh`：临时 bare 仓库端到端自测。

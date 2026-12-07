@@ -20,8 +20,9 @@
 | [eng-doc-system](./skills/eng-doc-system/) | 1.12.1 | 给软件项目建立工程文档体系 **+ 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占（多会话不抢 tag）+ 常驻上下文体量围栏（含 token 上限与会话边界）+ 跨版本审查机制（S10-R 触发判据/台账锚点/触角/变异抽验）+ 依赖与性能基线 + 测试有效性体检 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册** | 任何有代码、要长期维护的项目 |
 | [release-ops](./skills/release-ops/) | 1.0.0 | 工程发版操作：**幂等打 tag + 补推分支 + 版本号抢占（CAS）+ 回滚决策 + 灰度放量 + 变更单**；从真实踩坑抽取的可移植脚本骨架 | 任何要发版、或有多 Agent 并行抢号的仓库 |
 | [code-review](./skills/code-review/) | 1.0.0 | 代码审查方法：**A/B/C 分级审查深度 + 四层可执行触角 + 审查留痕 + G3/G7 门禁意见**；补"有人确认但没规定怎么审"的缺口 | 走 PR 门禁、审查标准不一致的团队 |
+| [parallel-work](./skills/parallel-work/) | 1.0.0 | 多分支与并行会话工作区：**一任务一分支一 worktree + 本地台账 + 环境隔离 + 会话交接 + 干净收口**；不替代版本号抢占 | 同一仓库多任务并行、多个 AI 会话各改各的 |
 
-> **skill 之间怎么配合**：`eng-doc-system` 管"信息放哪、工序怎么走、何时门禁"；`release-ops` 与 `code-review` 管"某类活动具体怎么做"，在生成的 `docs/WORKFLOW.md` 对应阶段（S6.5 / S3、S7）被引用，方法论不复制进模板——避免双真源。`code-review` 审单个改动，`eng-doc-system` 的 S10-R 审跨版本累积腐化，两者互补。
+> **skill 之间怎么配合**：`eng-doc-system` 管"信息放哪、工序怎么走、何时门禁"；`release-ops`、`code-review` 与 `parallel-work` 管"某类活动具体怎么做"，在生成的 `docs/WORKFLOW.md` 对应阶段（S6.5 / S3、S7）被引用，方法论不复制进模板——避免双真源。`code-review` 审单个改动，`eng-doc-system` 的 S10-R 审跨版本累积腐化，两者互补。`parallel-work` 管任务空间；涉及发版时先按 `release-ops` 占号，再开 worktree。
 
 ---
 
@@ -86,7 +87,7 @@ Windsurf 的 `.windsurfrules`、GitHub Copilot 的 `copilot-instructions.md` 这
 
 **如实说明边界**：单文件只能承载方法论（`SKILL.md` + `references/`）。`assets/` 模板与 `scripts/` 脚本**无法内联**——模板内联会丢占位符语义，脚本内联成死代码。导出文件末尾的「附录 B」会列出它们；需要时请回到目录形态。
 
-体积是这个方案的硬约束：`code-review` 摊平约 5,000 token，`release-ops` 约 5,200，而 `eng-doc-system` 约 **43,000**——后者不适合常驻式宿主，应装到支持按需加载的宿主（Claude Code / Codex / Gemini / 本仓库默认的 WorkBuddy）。常驻式与按需加载不可兼得，这是取舍不是 bug。
+体积是这个方案的硬约束：`code-review` 摊平约 5,100 token，`release-ops` 约 5,200，`parallel-work` 约 5,300，而 `eng-doc-system` 约 **44,600**——后者不适合常驻式宿主，应装到支持按需加载的宿主（Claude Code / Codex / Gemini / 本仓库默认的 WorkBuddy）。常驻式与按需加载不可兼得，这是取舍不是 bug。
 
 #### Cursor：两套机制并存，别选错
 
@@ -151,6 +152,8 @@ cd /path/to/your-project
 仲裁点是**共享远端**：两个基于同一父提交的推送，后到者必被 `non-fast-forward` 拒掉——这就是 CAS，不需要任何锁服务。占号提交只改 `docs/versions/registry.md` 一个文件，**不碰你的工作区、不切分支**。
 
 > **`worktree` 不能替代占号**。worktree 共享同一个 `.git`，refs 与 stash 都不隔离：A worktree 建的 tag，B 立刻能看到，再建同名直接 `fatal: tag already exists`。它只隔离工作区与索引。正确顺序是「**远端占号 → 开 worktree 施工 → 在 worktree 里 land/commit/tag**」。
+>
+> 任务还没走到发版、只是要几个会话各改各的：用 [`parallel-work`](./skills/parallel-work/) 的 `task-worktree.sh new <task-id>`。它给每个任务开独立分支与 worktree，并留下本地台账与交接块；它**不抢版本号**，发版时仍按上面的顺序先占号。
 
 ### 3. 按工序跑第一个诉求
 

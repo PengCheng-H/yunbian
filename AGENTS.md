@@ -22,15 +22,16 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前收录 3 个 skill（`verify.sh` 会核对这里的版本与各自 `VERSION` 一致）：
+当前收录 4 个 skill（`verify.sh` 会核对这里的版本与各自 `VERSION` 一致）：
 
 | Skill | 版本 | 职责 |
 |-------|------|------|
 | `eng-doc-system` | 1.12.1 | 工程文档体系 + 人机协同交付流水线 + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册 |
 | `release-ops` | 1.0.0 | 幂等发版 + 补推分支 + CAS 占号 + 回滚决策 + 灰度放量；被 WORKFLOW S6.5 引用 |
 | `code-review` | 1.0.0 | A/B/C 分级审查 + 四层触角 + 留痕 + G3/G7 门禁意见；被 WORKFLOW S3/S7 引用 |
+| `parallel-work` | 1.0.0 | 一任务一分支一 worktree + 本地台账 + 会话交接与清理；不抢版本号，与发版占号是顺序关系 |
 
-**skill 边界**：`eng-doc-system` 管落点与工序门禁，另两个管"某类活动怎么做"，靠 `WORKFLOW.md` 引用而非复制方法论——复制即双真源。`code-review` 审单个改动的正确性，`eng-doc-system` 的 S10-R 审跨版本累积腐化，不可互相替代。
+**skill 边界**：`eng-doc-system` 管落点与工序门禁，其余两个管"某类活动怎么做"，靠 `WORKFLOW.md` 引用而非复制方法论——复制即双真源。`code-review` 审单个改动的正确性，`eng-doc-system` 的 S10-R 审跨版本累积腐化，不可互相替代。`parallel-work` 管任务空间如何开与收；涉及发版时必须先按 `release-ops` 占号，再开 worktree——worktree 不隔离 `refs`，替代不了占号。
 
 ## 2. 目录结构
 
