@@ -874,18 +874,37 @@ def check_registry(root: Path, problems: list[str], warnings: list[str]) -> None
         if len(cells) < 7:
             problems.append(f"{REGISTRY} 第 {i + 1} 行列数不足（需 7 列：版本/号段/状态/主题/负责人/占号时间/tag 提交）")
             continue
-        ver, _, st = cells[0], cells[1], cells[2]
+        ver, section, st = cells[0], cells[1], cells[2]
         if not re.fullmatch(r"v?\d+\.\d+\.\d+", ver):
             if "TODO" in ver:
                 continue          # 模板占位行，未使用是正常的
-            problems.append(f"{REGISTRY} 第 {i + 1} 行版本号格式不对：{ver}（须形如 vX.Y.Z）")
+            if re.fullmatch(r"docs-v?\d+\.\d+\.\d+", ver):
+                problems.append(
+                    f"{REGISTRY} 第 {i + 1} 行版本列写成了 {ver!r}——"
+                    "版本列只写 `vX.Y.Z`，`docs-` 前缀由号段列表达（该行号段列应为 `docs-v`）"
+                )
+            else:
+                problems.append(f"{REGISTRY} 第 {i + 1} 行版本号格式不对：{ver}（须形如 vX.Y.Z）")
             continue
         if st not in ("claimed", "landed", "aborted"):
             problems.append(
                 f"{REGISTRY} 第 {i + 1} 行状态列无法识别：{st!r}"
                 "（只能是 claimed / landed / aborted；错位会让 claim 误判号是空的）"
             )
-        key = ver if ver.startswith("v") else "v" + ver
+        # 号段列决定这些号落在哪个池子。它不像「状态」那样会影响脚本判定，
+        # 但写错了唯一键就变了——所以只允许这两个值，并要求与 tag 名对得上。
+        if section not in ("v", "docs-v"):
+            problems.append(
+                f"{REGISTRY} 第 {i + 1} 行号段列无法识别：{section!r}"
+                "（只能是 v / docs-v；两个号段各自独立计数，写错会让 claim 误判号是空的）"
+            )
+        # 唯一键 = 号段 + 版本，渲染成 tag 名。
+        # 早期实现只用版本号当键，于是 v1.2.5 与 docs-v1.2.5 被判成"重复"、
+        # 而模板 §二 明写「两个号段各自独立计数，互不占用对方的号」——
+        # 一份填得完全正确的注册表会被校验器判死。
+        key = ("docs-" + (ver if ver.startswith("v") else "v" + ver)
+               if section == "docs-v"
+               else (ver if ver.startswith("v") else "v" + ver))
         if key in seen:
             problems.append(f"{REGISTRY} 版本号重复：{key}（第 {seen[key] + 1} 行与第 {i + 1} 行）——号不能复用")
         else:

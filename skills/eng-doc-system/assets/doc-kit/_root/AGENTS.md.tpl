@@ -120,17 +120,22 @@
 ### 8.2 tag 命名规则与版本号抢占
 
 - 含代码改动走 `vX.Y.Z`（patch 递增，每次独立改动必打）；纯文档/治理走 `docs-vX.Y.Z`，独立号段；用过号**永久不复用**。
+- **两个号段各自独立计数**：`v1.2.3` 与 `docs-v1.2.3` 可以同时存在，互不占位。注册表的「版本」列**只写裸号 `vX.Y.Z`**，`docs-` 前缀由「号段」列表达——写进版本列会拼成 `docs-docs-v1.2.3`，脚本与 `verify` 都会拒绝。
 - 大功能 `vX.Y.0` 仅在实际功能新增/架构变更时递增。
 - **版本号必须先占后用**，`docs/versions/registry.md` 是唯一仲裁点：
 
 ```bash
-./scripts/version-claim.sh next                               # 只看下一个可用号
+./scripts/version-claim.sh next                               # 只看下一个可用的功能号
+./scripts/version-claim.sh next --docs                        # 只看下一个可用的文档号（另一池）
 ./scripts/version-claim.sh claim vX.Y.Z --topic "主题"         # 占号（推到远端才算占到）
+./scripts/version-claim.sh claim vX.Y.Z --docs --topic "主题"  # 占文档号（tag 为 docs-vX.Y.Z）
 ./scripts/version-claim.sh claim vX.Y.Z --if-free --topic "…"  # 被占就自动顺延
 ./scripts/version-claim.sh land vX.Y.Z                        # 落地（记当前 HEAD；必须排在 commit 之后）
+./scripts/version-claim.sh land docs-vX.Y.Z                   # 文档号落地（唯一键就是 tag 名）
 ./scripts/version-claim.sh land vX.Y.Z --at vX.Y.Z            # 已先打了 tag：把登记改到 tag 指向的提交
 ./scripts/version-claim.sh release vX.Y.Z                     # 弃号（号仍永久作废）
-./scripts/version-claim.sh check                              # 注册表 vs 真实 tag 体检
+./scripts/version-claim.sh release docs-vX.Y.Z                # 弃文档号
+./scripts/version-claim.sh check                              # 注册表 vs 真实 tag 体检（两个号段都查）
 ./scripts/version-claim.sh worktree vX.Y.Z                    # 建 ../<项目>-vX.Y.Z，分支 ver/vX.Y.Z
 ```
 

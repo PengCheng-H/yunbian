@@ -31,12 +31,26 @@ worktree 只隔离**工作区和索引**，`refs` 是共享的（同一个 `.git
 
 ## 二、号段
 
-| 号段 | 用途 | 示例 |
-|------|------|------|
-| `vX.Y.Z` | 功能改动（含代码） | `v1.2.3` |
-| `docs-vX.Y.Z` | 纯文档 / 治理改动，独立号段 | `docs-v1.2.3` |
+| 号段 | 用途 | 示例 | 占用表「版本」列写法 | 最终 tag |
+|------|------|------|---------------------|----------|
+| `v` | 功能改动（含代码） | `v1.2.3` | `v1.2.3` | `v1.2.3` |
+| `docs-v` | 纯文档 / 治理改动，独立号段 | `docs-v1.2.3` | `v1.2.3`（**不带 `docs-`**） | `docs-v1.2.3` |
 
-两个号段各自独立计数，**互不占用对方的号**。本仓库（skill 仓库）的 tag 前缀是 `repo-vX.Y.Z`，注册表里仍写 `vX.Y.Z`，前缀在 `release.sh` 里加。
+两个号段各自独立计数，**互不占用对方的号**——`v1.2.3` 与 `docs-v1.2.3` 可以同时存在，
+`next` 也分池（`next` 给功能号、`next --docs` 给文档号）。
+
+> **唯一键是「版本列 + 号段列」的组合，不是版本列本身。** 所以 `docs-` 前缀只由号段列表达，
+> **不要写进版本列**——写进去会拼成 `docs-docs-v1.2.3`，脚本与 `verify` 都会报「版本列格式不对」。
+> 「版本列只写 `vX.Y.Z`」是硬规则，与「有 docs 号段」并不矛盾：前者是书写格式，后者是计数维度。
+
+`claim` 与 `land` 都接受 tag 名形式的写法，两种等价：
+
+```bash
+./scripts/version-claim.sh claim v1.2.3 --docs --topic "…"   # 显式指定号段
+./scripts/version-claim.sh land  docs-v1.2.3                  # 直接用 tag 名
+```
+
+> 本仓库（skill 仓库）的 tag 前缀是 `repo-vX.Y.Z`，注册表里仍写 `vX.Y.Z`，前缀在 `release.sh` 里加。
 
 ## 三、占用表
 
@@ -58,8 +72,16 @@ worktree 只隔离**工作区和索引**，`refs` 是共享的（同一个 `.git
 # 想省事：号被占就自动取下一个
 ./scripts/version-claim.sh claim v1.2.3 --if-free --topic "用户登录支持扫码"
 
-# 只看下一个可用号，不占
+# 只看下一个可用的功能号，不占
 ./scripts/version-claim.sh next
+
+# 只看下一个可用的文档号（两个号段各自计数）
+./scripts/version-claim.sh next --docs
+
+# 抢「纯文档号段」的号（tag 会是 docs-v1.2.3）
+./scripts/version-claim.sh claim v1.2.3 --docs --topic "补齐 XX 设计"
+# 也可以直接写 tag 名，两种等价
+./scripts/version-claim.sh claim docs-v1.2.3 --topic "补齐 XX 设计"
 
 # 建独立开发空间（顺带隔离工作区，适合并行会话）
 ./scripts/version-claim.sh worktree v1.2.3
@@ -68,6 +90,9 @@ worktree 只隔离**工作区和索引**，`refs` 是共享的（同一个 `.git
 # 开发完成后：标记落地
 ./scripts/version-claim.sh land v1.2.3
 ./scripts/release.sh v1.2.3          # 再打 tag
+
+# 文档号段落地（唯一键就是 tag 名，别写成 v1.2.3）
+./scripts/version-claim.sh land docs-v1.2.3
 
 # 不做了：弃号（号仍永久作废，不回收给他人）
 ./scripts/version-claim.sh release v1.2.3

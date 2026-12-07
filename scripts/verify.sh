@@ -500,6 +500,93 @@ printf '%s' "$_hist_out" | grep -q '悬空引用: docs/note.md' \
   || fail "adoption/ 之外的真实悬空引用不报了——豁免范围过宽"
 
 
+# 模板 `versions/registry.md` §二 明写「两个号段各自独立计数，互不占用对方的号」，
+# 但占号脚本原来只拿版本号当唯一键，于是：
+#   - docs 行在表里看不出与功能行的区别（版本列都是 vX.Y.Z）；
+#   - `claim v1.2.3 --docs` 想占 v1.2.3 会被判"已被占用"；
+#   - land 之后 check 又去找 refs/tags/v1.2.3 而不是 docs-v1.2.3。
+# 结果：文档承诺的机制**根本不存在**，而且没有任何报错——这比报错更糟，它让人以为用上了。
+echo "== 两个号段各自独立计数 =="
+_VCTMP="$UI_TMP/verclaim"
+rm -rf "$_VCTMP" && mkdir -p "$_VCTMP"
+git init -q --bare "$_VCTMP/remote.git" 2>/dev/null || fail "无法创建裸仓库"
+git clone -q "$_VCTMP/remote.git" "$_VCTMP/work" 2>/dev/null || fail "无法 clone 裸仓库"
+_vc_rc=0
+(
+  cd "$_VCTMP/work" || exit 1
+  git config user.email gate@example.com
+  git config user.name gate
+  python3 "$INIT" "$_VCTMP/work" --name 演示 >/dev/null 2>&1 || exit 1
+  # 用仓库当前版本的脚本，不是 init 生成的那份（要验的是待发的改动）
+  cp "$SKILLS_DIR/eng-doc-system/assets/doc-kit/_root/scripts/version-claim.sh.tpl" scripts/version-claim.sh
+  chmod +x scripts/version-claim.sh
+  git add -A >/dev/null 2>&1 && git commit -qm init >/dev/null 2>&1
+  git branch -m main >/dev/null 2>&1
+  git push -q -u origin main >/dev/null 2>&1 || exit 1
+
+  ./scripts/version-claim.sh claim v1.2.3 --topic 功能一 >/dev/null 2>&1 || exit 1
+  git pull -q --rebase origin main >/dev/null 2>&1
+  # 同一版本号、不同号段：必须能共存
+  ./scripts/version-claim.sh claim v1.2.3 --docs --topic 文档一 >/dev/null 2>&1 || exit 2
+  git pull -q --rebase origin main >/dev/null 2>&1
+
+  ./scripts/version-claim.sh land v1.2.3 >/dev/null 2>&1 || exit 3
+  git tag -a v1.2.3 -m "feat: 功能一" >/dev/null 2>&1 || exit 3
+  ./scripts/version-claim.sh land docs-v1.2.3 >/dev/null 2>&1 || exit 4
+  git tag -a docs-v1.2.3 -m "docs: 文档一" >/dev/null 2>&1 || exit 4
+  ./scripts/version-claim.sh check >/dev/null 2>&1 || exit 5
+
+  # 两池互不影响：功能号占掉 v1.2.4 后，文档池的 next 仍是 docs-v1.2.4
+  ./scripts/version-claim.sh claim v1.2.4 --topic 功能二 >/dev/null 2>&1 || exit 6
+  git pull -q --rebase origin main >/dev/null 2>&1
+  _n="$(./scripts/version-claim.sh next 2>&1)"
+  _d="$(./scripts/version-claim.sh next --docs 2>&1)"
+  [ "$_n" = "v1.2.5" ] || { echo "功能号 next 应为 v1.2.5，实为 $_n" >&2; exit 7; }
+  [ "$_d" = "docs-v1.2.4" ] || { echo "文档号 next 应为 docs-v1.2.4，实为 $_d" >&2; exit 8; }
+
+  # 反向一：版本列写 docs- 前缀必须被点名（否则唯一键会拼成 docs-docs-vX.Y.Z）。
+  # 注入位置要落在「占用表」内部——追加到文件末尾会落到后面的
+  # 「多会话推荐姿势」那张表之后，校验器按表头锚定根本读不到，断言会假绿。
+  _vc_reg="$PWD/docs/versions/registry.md"
+  python3 - "$_vc_reg" <<'PYEOF' || exit 9
+import sys, pathlib
+reg = pathlib.Path(sys.argv[1])
+lines = reg.read_text(encoding="utf-8").splitlines()
+hdr = next(i for i, l in enumerate(lines) if "占号时间" in l)
+end = hdr + 1
+while end < len(lines) and lines[end].lstrip().startswith("|"):
+    end += 1
+lines.insert(end, "| docs-v9.9.9 | docs-v | claimed | 反例 | gate | 2026-01-01 | — |")
+reg.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PYEOF
+  _vc_o="$(python3 "$VERIFY" "$_VCTMP/work" 2>&1 || true)"
+  case "$_vc_o" in *"版本列只写"*) : ;; *) exit 10 ;; esac
+
+  # 反向二：非法号段值必须被点名（写错会让 claim 按 v 处理，两个池子又混在一起）。
+  # 改上一步注入那一行的号段列，而不是再追加一行——追加会落到表外读不到。
+  python3 - "$_vc_reg" <<'PYEOF' || exit 11
+import sys, pathlib
+reg = pathlib.Path(sys.argv[1])
+t = reg.read_text(encoding="utf-8")
+assert "| docs-v9.9.9 | docs-v | claimed" in t, "上一步的反例行不在占用表内，注入位置错了"
+reg.write_text(t.replace("| docs-v9.9.9 | docs-v | claimed", "| v9.9.9 | docs | claimed"), encoding="utf-8")
+PYEOF
+  _vc_o="$(python3 "$VERIFY" "$_VCTMP/work" 2>&1 || true)"
+  case "$_vc_o" in *"号段列无法识别"*) : ;; *) exit 12 ;; esac
+  exit 0
+) || _vc_rc=$?
+case "$_vc_rc" in
+  0)  ok "两号段可共存、各自 land/check、next 分池、非法写法被点名" ;;
+  2)  fail "同版本号不同号段无法共存——'两个号段独立计数'在脚本里不存在" ;;
+  4)  fail "land docs-v1.2.3 失败——docs 号段的唯一键没被当成 tag 名" ;;
+  5)  fail "两个号段各自 land + tag 之后 check 仍不一致" ;;
+  7|8) fail "next 没有按号段分池（命中 ${_vc_rc}）" ;;
+  10) fail "版本列写 docs-v9.9.9 未被拒绝——允许它会拼出 docs-docs-v9.9.9" ;;
+  12) fail "号段列传了非法值却没人管——claim 会按 v 处理，两个池子又混在一起" ;;
+  *)  fail "占号号段门禁场景异常退出（rc=${_vc_rc}）" ;;
+esac
+
+
 # 这类漏网单看目录存不存在查不出来——文件都在，只是内容还在描述一套不存在的落点。
 if printf '%s' "$(grep -hE '^\| S3 |^\| S9 |S3 技术设计|G3 设计门' \
      "$UI_TMP/noui/docs/README.md" "$UI_TMP/noui/docs/WORKFLOW.md" 2>/dev/null)" \

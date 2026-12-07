@@ -3,13 +3,20 @@
 #
 # 用法：
 #   ./scripts/version-claim.sh claim v1.2.3 --topic "主题一句话"   # 抢号，成功即登记进注册表
+#   ./scripts/version-claim.sh claim v1.2.3 --docs --topic "…"     # 抢「纯文档号段」的号（tag 为 docs-v1.2.3）
 #   ./scripts/version-claim.sh claim v1.2.3 --if-free --topic "…"  # 只在这个号空着时才抢，否则自动取下一个
-#   ./scripts/version-claim.sh next                                 # 只看下一个可用的号，不占
+#   ./scripts/version-claim.sh next                                 # 只看下一个可用的功能号，不占
+#   ./scripts/version-claim.sh next --docs                          # 只看下一个可用的文档号
 #   ./scripts/version-claim.sh land v1.2.3                          # 落地：标记 landed 并写入 tag 提交（记 HEAD）
+#   ./scripts/version-claim.sh land docs-v1.2.3                     # 文档号段落地（唯一键就是 tag 名）
 #   ./scripts/version-claim.sh land v1.2.3 --at v1.2.3              # 已经先打了 tag：把登记改到 tag 指向的提交
 #   ./scripts/version-claim.sh release v1.2.3                       # 弃号：标 aborted，号仍永久作废
 #   ./scripts/version-claim.sh check                                # 校验注册表与 git tag 是否一致
 #   ./scripts/version-claim.sh list                                 # 列出注册表全部占用
+#
+# 两个号段：功能 `vX.Y.Z` 与纯文档 `docs-vX.Y.Z` **各自独立计数，互不占用对方的号**。
+# 唯一键是「号段 + 版本」的组合，渲染成 tag 名（`v1.2.5` / `docs-v1.2.5`）——
+# 所以两个号段的同名版本可以同时存在。
 #
 # 为什么需要它：
 #   tag 是全局唯一的，但"想到用哪个号"是各会话独立决定的。两个并行会话各自决定
@@ -45,19 +52,41 @@ die()  { echo "error: $*" >&2; exit 1; }   # 状态冲突
 say()  { echo "  $*"; }
 ok()   { echo "  ✓ $*"; }
 
-usage() { sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { awk 'NR>1 && /^#/ { sub(/^# ?/, ""); print; next } NR>1 { exit }' "${BASH_SOURCE[0]}"; }
 
 # ---------------------------------------------------------------- 注册表读写
 # 注册表是一张 Markdown 表格，每行一次占号：
 #   | 版本 | 号段 | 状态 | 主题 | 负责人 | 占号时间 | tag 提交 |
 # 状态：claimed（开发中）/ landed（已打 tag）/ aborted（弃号，号仍作废）
+#
+# 号段（section）与版本号（version）是**两个独立的维度**：
+#   版本列存 `v1.2.5`，号段列存 `v` 或 `docs-v`。
+# 唯一键是二者的组合，渲染成 tag 名：
+#   号段=v      + 版本=v1.2.5 → v1.2.5
+#   号段=docs-v + 版本=v1.2.5 → docs-v1.2.5
+# 所以 v1.2.5 与 docs-v1.2.5 可以**同时存在**，这正是模板
+# `versions/registry.md` §二「两个号段各自独立计数，互不占用对方的号」的含义。
+#
+# 早期实现只用版本号当唯一键：docs 行在表里看不出与功能行的区别（版本列一样），
+# `docs-v1.2.5` 想占 `v1.2.5` 会被判"已被占用"，而 land 之后 check 又找不到
+# `refs/tags/v1.2.5` —— 唯一键设计错了，两个号段机制等于不存在。
 VERSION_RE='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+DOCS_VER_RE='^docs-v[0-9]+\.[0-9]+\.[0-9]+$'
 
-# 从版本号里拆出主次补丁
-vparts() {
-  local v="$1"
-  v="${v#v}"
-  echo "${v%%.*}" "$(echo "$v" | cut -d. -f2)" "$(echo "$v" | cut -d. -f3)"
+# 由号段与版本拼出唯一键（也就是 tag 名）
+key_of() {
+  local section="$1" ver="$2"
+  ver="v${ver#v}"
+  if [ "$section" = "docs-v" ]; then printf 'docs-%s' "$ver"; else printf '%s' "$ver"; fi
+}
+
+# 把唯一键（可能是 `docs-v1.2.5`）拆成纯版本 `1.2.5`。
+# registry_versions 返回的是 tag 名形式，算下一个号时必须先剥掉 docs- 前缀，
+# 否则 `docs-v1.2.5` 会被当成 major=docs 而算出垃圾号。
+_strip_key() {
+  local k="$1"
+  k="${k#docs-}"
+  printf '%s' "${k#v}"
 }
 
 # 版本号排序键（用于算下一个号）：补齐到 5 位，避免字符串比较出 10 < 9
@@ -67,36 +96,49 @@ vkey() {
   printf '%03d%03d%03d' "$(echo "$v" | cut -d. -f1)" "$(echo "$v" | cut -d. -f2)" "$(echo "$v" | cut -d. -f3)"
 }
 
-# 读取注册表里"已用过的版本号"，每行一个；不含表头与分隔行
+# 读取注册表里"已用过的唯一键"，每行一个（`v1.2.5` 或 `docs-v1.2.5`）。
+#
+# 唯一键由「版本列 + 号段列」拼成，不是版本列本身——否则两个号段会被当成一个池子。
+# 号段列取到非 `v`/`docs-v` 的值时（手工写错、列错位）按 `v` 处理并留给 check 报，
+# 这里不静默丢弃：丢掉一行等于放它再被占一次。
 registry_versions() {
   local text="$1"
   printf '%s\n' "$text" \
     | awk -F'|' '
         /^[[:space:]]*\|/ {
-          gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2)
-          if ($2 ~ /^v?[0-9]+\.[0-9]+\.[0-9]+$/) print $2
+          v = $2; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+          s = $3; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+          if (v ~ /^v?[0-9]+\.[0-9]+\.[0-9]+$/) {
+            if (s == "docs-v") print "docs-" v
+            else print v
+          }
         }' \
     | sort -u
 }
 
-# 取某版本在注册表里的状态（claimed/landed/aborted）；没有则输出空
+# 取某唯一键在注册表里的状态（claimed/landed/aborted）；没有则输出空。
+# $2 接受 `v1.2.5` / `docs-v1.2.5` 两种写法（tag 名形式）。
 registry_status() {
   local text="$1" want="$2"
   printf '%s\n' "$text" \
     | awk -F'|' -v want="$want" '
         /^[[:space:]]*\|/ {
           v = $2; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-          if (v == want) { s = $4; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); print s; exit }
+          s = $3; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+          key = (s == "docs-v") ? "docs-" v : v
+          if (key == want) { st = $4; gsub(/^[[:space:]]+|[[:space:]]+$/, "", st); print st; exit }
         }'
 }
 
-# 取某版本在注册表里的完整行号（用于原地改写状态）
+# 取某唯一键在注册表里的完整行号（用于原地改写状态）
 registry_line_no() {
   local text="$1" want="$2"
   printf '%s\n' "$text" | awk -F'|' -v want="$want" '
     /^[[:space:]]*\|/ {
       v = $2; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-      if (v == want) { print NR; exit }
+      s = $3; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+      key = (s == "docs-v") ? "docs-" v : v
+      if (key == want) { print NR; exit }
     }'
 }
 
@@ -266,15 +308,24 @@ cmd_list() {
   '
 }
 
-# 计算下一个未占用的号：在给定大版本内递增 patch；该大版本号全满则进中版本
+# 计算下一个未占用的号：在给定大版本内递增 patch。
+#
+# $4 是号段（`v` / `docs-v`）。**必须按号段分别算**——「两个号段各自独立计数」
+# 的含义就是 docs 号占掉 `docs-v1.2.5` 之后，功能号段的 `v1.2.5` 仍然空着。
+# 早期实现不看号段，`next` 会被 docs 行的号顶上去，功能号白跳一格。
 next_version() {
-  local text="$1" major="$2" minor="$3"
+  local text="$1" major="$2" minor="$3" section="${4:-v}"
   local used maxp v ma mi pa
   used="$(registry_versions "$text")"
   maxp=-1
-  while IFS= read -r v; do
-    [ -n "$v" ] || continue
-    v="${v#v}"
+  while IFS= read -r k; do
+    [ -n "$k" ] || continue
+    # 只统计本号段：docs-v1.2.5 属于 docs 池，不占 v 池的号
+    case "$section" in
+      docs-v) case "$k" in docs-*) : ;; *) continue ;; esac ;;
+      *)      case "$k" in docs-*) continue ;; *) : ;; esac ;;
+    esac
+    v="$(_strip_key "$k")"
     ma="$(echo "$v" | cut -d. -f1)"; mi="$(echo "$v" | cut -d. -f2)"; pa="$(echo "$v" | cut -d. -f3)"
     if [ "$ma" = "$major" ] && [ "$mi" = "$minor" ]; then
       [ "$pa" -gt "$maxp" ] && maxp="$pa"
@@ -285,13 +336,17 @@ EOF
   printf 'v%s.%s.%s' "$major" "$minor" "$((maxp + 1))"
 }
 
-# 从现有版本号推断主线大版本（取最大的 major.minor）
+# 从现有版本号推断主线大版本（取最大的 major.minor，同样按号段分别推断）
 guess_line() {
-  local text="$1" used v ma mi best_ma=0 best_mi=0
+  local text="$1" section="${2:-v}" used k v ma mi best_ma=0 best_mi=0
   used="$(registry_versions "$text")"
-  while IFS= read -r v; do
-    [ -n "$v" ] || continue
-    v="${v#v}"
+  while IFS= read -r k; do
+    [ -n "$k" ] || continue
+    case "$section" in
+      docs-v) case "$k" in docs-*) : ;; *) continue ;; esac ;;
+      *)      case "$k" in docs-*) continue ;; *) : ;; esac ;;
+    esac
+    v="$(_strip_key "$k")"
     ma="$(echo "$v" | cut -d. -f1)"; mi="$(echo "$v" | cut -d. -f2)"
     if [ "$ma" -gt "$best_ma" ] || { [ "$ma" -eq "$best_ma" ] && [ "$mi" -gt "$best_mi" ]; }; then
       best_ma="$ma"; best_mi="$mi"
@@ -345,8 +400,16 @@ cmd_claim() {
       *) err "claim 未知参数 $1" ;;
     esac
   done
-  printf '%s' "$want" | grep -Eq "$VERSION_RE" || err "版本号须形如 vX.Y.Z（当前：${want}）"
+  # 允许直接写 `docs-v1.2.3` 而不用另加 --docs：两种写法等价。
+  # 不接这一种的话，人从 tag 名复制过来的号会被 regex 拒掉，读起来像"号写错了"。
+  case "$want" in
+    docs-v*) section="docs-v"; want="v${want#docs-v}" ;;
+  esac
+  printf '%s' "$want" | grep -Eq "$VERSION_RE" || err "版本号须形如 vX.Y.Z 或 docs-vX.Y.Z（当前：${want}）"
   want="v${want#v}"
+  # key 是唯一键，也是最终 tag 名：功能号 `v1.2.5`、文档号 `docs-v1.2.5`
+  local key
+  key="$(key_of "$section" "$want")"
   [ -n "$topic" ] || topic="（未填主题）"
 
   require_registry
@@ -364,34 +427,37 @@ cmd_claim() {
     text="$(remote_file "$rev" "$REGISTRY")"
     [ -n "$text" ] || text="$(cat "$REGISTRY")"
 
-    status="$(registry_status "$text" "$want")"
+    status="$(registry_status "$text" "$key")"
     if [ -n "$status" ]; then
       if [ "$iffree" = "1" ]; then
-        # 自动取下一个可用号（同一条线内递增）
+        # 自动取下一个可用号（**同一号段内**递增；docs 号占掉的号不影响功能号池）
         local line ma mi
-        line="$(guess_line "$text")"; ma="${line%% *}"; mi="${line##* }"
-        want="$(next_version "$text" "$ma" "$mi")"
-        say "该号已被占用（状态 ${status}），改用 ${want}"
+        line="$(guess_line "$text" "$section")"; ma="${line%% *}"; mi="${line##* }"
+        [ "$ma" = "0" ] && { ma=1; mi=0; }
+        want="$(next_version "$text" "$ma" "$mi" "$section")"
+        key="$(key_of "$section" "$want")"
+        say "该号已被占用（状态 ${status}），改用 ${key}"
         # 重新读一次远端再判断：算出的新号可能刚被别人抢走
         rev="$(remote_head)"; text="$(remote_file "$rev" "$REGISTRY")"
         [ -n "$text" ] || text="$(cat "$REGISTRY")"
-        if [ -n "$(registry_status "$text" "$want")" ]; then
-          say "新号 ${want} 也已被占，重试"; continue
+        if [ -n "$(registry_status "$text" "$key")" ]; then
+          say "新号 ${key} 也已被占，重试"; continue
         fi
       else
-        die "${want} 已被占用（状态：${status}）。版本号不可复用——换一个号，或用 --if-free 自动取下一个，或用 release ${want} 弃号"
+        die "${key} 已被占用（状态：${status}）。版本号不可复用——换一个号，或用 --if-free 自动取下一个，或用 release ${key} 弃号"
       fi
     fi
 
     # 与真实 tag 交叉校验：注册表可能被手工改漏，tag 是既成事实
-    if git rev-parse -q --verify "refs/tags/${want}" >/dev/null 2>&1; then
-      die "本地已存在 tag ${want}，不能再用这个号（注册表可能漏登记，请先 check）"
+    if git rev-parse -q --verify "refs/tags/${key}" >/dev/null 2>&1; then
+      die "本地已存在 tag ${key}，不能再用这个号（注册表可能漏登记，请先 check）"
     fi
 
-    msg="claim ${want}: ${topic}"
-    if [ "$section" = "docs-v" ]; then msg="claim docs-${want}: ${topic}"; fi
+    msg="claim ${key}: ${topic}"
 
     # 行格式：| 版本 | 号段 | 状态 | 主题 | 负责人 | 占号时间 | tag 提交 |
+    # 版本列只写 `vX.Y.Z`，号段列区分 v / docs-v——合成唯一键是这两列的事，
+    # 不把 `docs-` 写进版本列，否则 registry_versions 拼 key 时会变成 `docs-docs-v1.2.5`。
     local who when row
     who="$(git config user.name 2>/dev/null || echo agent)"
     when="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -408,10 +474,10 @@ cmd_claim() {
       # 正确姿势是让用户在下一次 pull / fetch 时自然同步；为了让 check 与 next 立刻
       # 看到最新占用，这里只刷新本地的 origin/<branch> 引用。
       git fetch -q "$REMOTE" "$BRANCH" 2>/dev/null || true
-      ok "抢占成功：${want}（提交 $(git rev-parse --short "$commit") 已推到 ${REMOTE}/${BRANCH}）"
+      ok "抢占成功：${key}（提交 $(git rev-parse --short "$commit") 已推到 ${REMOTE}/${BRANCH}）"
       say "本地工作区的注册表仍是旧内容——下次 git pull 后即可看到本行；"
       say "主题: ${topic}"
-      say "接下来：在本 worktree / 分支上开发，完成后再 land ${want}"
+      say "接下来：在本 worktree / 分支上开发，完成后再 land ${key}"
       return 0
     fi
 
@@ -430,20 +496,35 @@ cmd_claim() {
 }
 
 cmd_next() {
-  local text rev line ma mi v
+  local text rev line ma mi v section="v"
+  # next 支持 --docs：两个号段各自计数，所以"下一个号"必须先确定问的是哪个池子。
+  # 不给参数时默认功能号段（最常见），并把它印在输出里，避免有人把 docs 池的号
+  # 当成功能号用。
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --docs) section="docs-v"; shift ;;
+      *) err "next 未知参数 $1" ;;
+    esac
+  done
   require_registry
   rev="$(remote_head)"
   if [ -n "$rev" ]; then text="$(remote_file "$rev" "$REGISTRY")"; else text=""; fi
   [ -n "$text" ] || text="$(cat "$REGISTRY")"
-  line="$(guess_line "$text")"; ma="${line%% *}"; mi="${line##* }"
+  line="$(guess_line "$text" "$section")"; ma="${line%% *}"; mi="${line##* }"
   [ "$ma" = "0" ] && { ma=1; mi=0; }
-  v="$(next_version "$text" "$ma" "$mi")"
-  printf '%s\n' "$v"
+  v="$(next_version "$text" "$ma" "$mi" "$section")"
+  printf '%s\n' "$(key_of "$section" "$v")"
 }
 
 cmd_land() {
+  # $1 是唯一键（`v1.2.5` 或 `docs-v1.2.5`），就是 tag 名。
+  # 不再自己拼 `v${1#v}`——那样 `docs-v1.2.5` 会被拼成 `v1.2.5`，
+  # 于是 land 去改功能号那一行（存在的话）或者报"未登记"（不存在时）。
   local want="$1" text rev status ln commit short at=""
-  want="v${want#v}"
+  case "$want" in
+    docs-v*) : ;;                 # 已带前缀，原样用
+    *) want="v${want#v}" ;;
+  esac
   shift || true
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -506,7 +587,11 @@ cmd_land() {
 
 cmd_release() {
   local want="$1" text rev status commit
-  want="v${want#v}"
+  # 同 land：唯一键就是 tag 名，`docs-v1.2.5` 不能被改写成 `v1.2.5`
+  case "$want" in
+    docs-v*) : ;;
+    *) want="v${want#v}" ;;
+  esac
   require_registry
   ensure_identity
   rev="$(remote_head)"
@@ -531,16 +616,17 @@ cmd_check() {
   if [ -n "$rev" ]; then text="$(remote_file "$rev" "$REGISTRY")"; else text=""; fi
   [ -n "$text" ] || text="$(cat "$REGISTRY")"
 
-  # 1. 注册表内重复行
+  # 1. 注册表内重复行（唯一键 = 号段 + 版本，所以 v1.2.5 与 docs-v1.2.5 不算重复）
   local dup
   dup="$(registry_versions "$text" | sort | uniq -d)"
   if [ -n "$dup" ]; then
     echo "  ✗ 注册表内版本号重复：$(printf '%s' "$dup" | tr '\n' ' ')"; bad=$((bad + 1))
   else
-    ok "注册表内无重复版本号"
+    ok "注册表内无重复版本号（按号段分别计）"
   fi
 
   # 2. landed 是否真的有 tag；claimed 是否已经有 tag（有 tag 却没登记落地 = 漏了一步）
+  #    $v 是唯一键（可能带 docs- 前缀），也正是应当存在的 tag 名。
   while IFS= read -r v; do
     [ -n "$v" ] || continue
     status="$(registry_status "$text" "$v")"
@@ -566,6 +652,7 @@ $(registry_versions "$text")
 EOF
 
   # 3. 有 tag 但注册表没登记（历史遗留，或绕过脚本直接 tag）
+  #    两个号段的 tag 都要列——只列 `v[0-9]*` 会让 docs 号段的漏登记永远查不出来。
   local t
   while IFS= read -r t; do
     [ -n "$t" ] || continue
@@ -573,7 +660,7 @@ EOF
       echo "  ! tag ${t} 未登记进注册表（历史遗留可接受，新版本应走 claim）"
     fi
   done <<EOF
-$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
+$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' 'docs-v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
 EOF
 
   if [ "$bad" -eq 0 ]; then
@@ -587,8 +674,14 @@ EOF
 # 建 worktree：把"占号 + 独立开发空间"合成一步，避免并行会话互相踩工作区。
 cmd_worktree() {
   local want="" topic="" base
-  [ $# -ge 1 ] || err "worktree 需要版本号，如 worktree v1.2.3"
-  want="v${1#v}"; shift
+  [ $# -ge 1 ] || err "worktree 需要版本号，如 worktree v1.2.3（或 docs-v1.2.3）"
+  # 保留 docs- 前缀：worktree 目录名与分支名都用唯一键，
+  # 否则 docs 号段的 worktree 会和功能号段的同名，两个池子又撞在一起。
+  case "$1" in
+    docs-v*) want="$1" ;;
+    *) want="v${1#v}" ;;
+  esac
+  shift
   while [ $# -gt 0 ]; do
     case "$1" in
       --topic) [ $# -ge 2 ] || err "--topic 需要内容"; topic="$2"; shift 2 ;;
@@ -615,7 +708,7 @@ SUB="$1"; shift
 case "$SUB" in
   -h|--help|help) usage; exit 0 ;;
   claim)    cmd_claim "$@" ;;
-  next)     cmd_next ;;
+  next)     cmd_next "$@" ;;
   land)     [ $# -ge 1 ] || err "land 需要版本号"; cmd_land "$@" ;;   # 必须转发全部参数，否则 --at 被丢掉
   release)  [ $# -ge 1 ] || err "release 需要版本号"; cmd_release "$1" ;;
   check)    cmd_check ;;

@@ -84,7 +84,7 @@
 很多流程文档只写到"编码完成"，把 commit/tag/push 当成随手动作，结果是：**代码改了但没 tag、tag 打了但没推、rebase 后 tag 指向旧提交**。所以把它固化成独立工序：
 
 1. **提交**：`git add` 本轮全部相关文件（代码 + 同步修改的文档）→ Conventional Commits（`docs:` / `feat:` / `fix:` / `chore:`）。
-2. **打 tag**：功能改动 `vX.Y.Z`；纯文档/治理 `docs-vX.Y.Z`（**独立号段，不与功能版本共享，已用不复用**）；annotated tag 写清主题。
+2. **打 tag**：功能改动 `vX.Y.Z`；纯文档/治理 `docs-vX.Y.Z`（**独立号段，不与功能版本共享，已用不复用**）；annotated tag 写清主题。两个号段各自计数，`v1.2.3` 与 `docs-v1.2.3` 可并存；注册表的「版本」列只写裸号 `vX.Y.Z`，`docs-` 前缀由「号段」列表达。
 3. **推送**：分支 + tag 推到全部远端；推后核验 branch tip 与 tag 指向一致。
 
 **硬约束**：
