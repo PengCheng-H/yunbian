@@ -2,6 +2,13 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.41] - 2026-12-08
+
+- **四个执行型 skill 把「先加载再动手」写进包内，随安装分发。** 此前 `AGENTS.md` §3.6 的触发规则只在芸编仓库内生效：`scripts/install.sh` 只复制 `skills/<name>/`，不复制仓库根 `AGENTS.md`，因此其他用户装到用户级或项目级后仍可能「关键词出现过，但一次都没加载」。
+- **四个 skill 均升到 1.0.1**：`code-review` / `release-ops` / `env-promotion` / `parallel-work` 的 frontmatter `description` 追加「命中上述触发词必须先加载本 skill」，Workflow 开头补一条执行提醒；各自的 `VERSION`、`metadata.version`、`CHANGELOG.md` 同步。
+- **边界不变**：只说明何时加载本 skill，不复制 §3.6 的多 skill 顺序与 §3.5 的 trunk-based 线路；那些仍归各项目自己的 `AGENTS.md`。
+- 发版按 §3.5 走完四道门禁后用 `release.sh` 打 tag。
+
 ## [repo-v1.1.40] - 2026-12-07
 
 - **给「涉界面」形态补上第二个填满的示例：[yunbian-web-demo](https://github.com/PengCheng-H/yunbian-web-demo)。** 已有的 `yunbian-demo` 是纯后端（`ui=false`），它把「一份填好的文档该写多深」讲透了，但**涉界面项目多出来的那部分它答不了**：视觉方案怎么定、资源目录怎么分层、发布与回滚记录怎么写、上线截图按版本怎么归档。这两个示例是互补关系，不是替代。

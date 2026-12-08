@@ -1,8 +1,8 @@
 ---
 name: code-review
-description: 代码审查方法：审查分级、分层清单、审查触角、留痕与门禁联动、反模式。触发：代码审查、review、PR 审查、合并前检查、G3/G7 门禁怎么审、审什么、审查清单。
+description: 代码审查方法：审查分级、分层清单、审查触角、留痕与门禁联动、反模式。触发：代码审查、review、PR 审查、合并前检查、G3/G7 门禁怎么审、审什么、审查清单。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   agent_created: true
 ---
 
@@ -43,6 +43,8 @@ metadata:
 | 门禁意见 | `assets/GATE-意见.tpl` | G3/G7 门禁结论模板 |
 
 ## Workflow
+
+> **先加载再动手**：命中「When to Use」的场景时必须先把本 skill 加载进会话，不得只凭项目规则摘要或既有经验跳过。
 
 ### Step 1 — 定级
 

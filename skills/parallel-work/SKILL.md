@@ -1,8 +1,8 @@
 ---
 name: parallel-work
-description: 多分支与并行会话工作区规范：为同一仓库的多个任务建立独立分支与 git worktree，覆盖分支命名、任务↔分支↔worktree 台账、环境隔离、同步合并、会话交接与清理。触发：多分支、开分支、并行开发、多个 AI 会话、独立 worktree、工作区隔离、任务分支、worktree 清理、分支冲突。
+description: 多分支与并行会话工作区规范：为同一仓库的多个任务建立独立分支与 git worktree，覆盖分支命名、任务↔分支↔worktree 台账、环境隔离、同步合并、会话交接与清理。触发：多分支、开分支、并行开发、多个 AI 会话、独立 worktree、工作区隔离、任务分支、worktree 清理、分支冲突。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   agent_created: true
 ---
 
@@ -46,6 +46,8 @@ metadata:
 | 交接模板 | `assets/session-handoff.md.tpl` | 会话结束时留下的可粘贴交接块 |
 
 ## Workflow
+
+> **先加载再动手**：命中「When to Use」的场景时必须先把本 skill 加载进会话，不得只凭项目规则摘要或既有经验跳过。
 
 ### Step 1 — 判定要不要独立空间
 

@@ -1,8 +1,8 @@
 ---
 name: release-ops
-description: 工程发版操作：幂等打 tag、推分支、版本号抢占、变更单、回滚决策、灰度放量。触发：发版、打 tag、推版本、版本号冲突、多 Agent 抢号、回滚、灰度、hotfix。
+description: 工程发版操作：幂等打 tag、推分支、版本号抢占、变更单、回滚决策、灰度放量。触发：发版、打 tag、推版本、版本号冲突、多 Agent 抢号、回滚、灰度、hotfix。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   agent_created: true
 ---
 
@@ -42,6 +42,8 @@ metadata:
 | 灰度策略 | `references/canary.md` | 放量阶梯与熔断信号 |
 
 ## Workflow
+
+> **先加载再动手**：命中「When to Use」的场景时必须先把本 skill 加载进会话，不得只凭项目规则摘要或既有经验跳过。
 
 ### Step 1 — 判定改动级别与版本号
 

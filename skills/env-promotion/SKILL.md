@@ -1,8 +1,8 @@
 ---
 name: env-promotion
-description: 环境提升线路规范：定义开发、测试、预发、生产之间的分支拓扑与代码提升路径，覆盖合并方向、提升准入条件、环境签核、回灌规则与热修旁路。触发：分支模型、GitFlow、trunk-based、develop、release 分支、测试分支、预发环境、环境提升、分支合并线路、代码怎么上生产、hotfix 回灌、多环境部署分支。
+description: 环境提升线路规范：定义开发、测试、预发、生产之间的分支拓扑与代码提升路径，覆盖合并方向、提升准入条件、环境签核、回灌规则与热修旁路。触发：分支模型、GitFlow、trunk-based、develop、release 分支、测试分支、预发环境、环境提升、分支合并线路、代码怎么上生产、hotfix 回灌、多环境部署分支。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.0
+  version: 1.0.1
   agent_created: true
 ---
 
@@ -49,6 +49,8 @@ metadata:
 | 提升记录模板 | `assets/promotion-record.md.tpl` | 一次提升的可追溯记录 |
 
 ## Workflow
+
+> **先加载再动手**：命中「When to Use」的场景时必须先把本 skill 加载进会话，不得只凭项目规则摘要或既有经验跳过。
 
 ### Step 1 — 判定线路形态
 
