@@ -150,6 +150,21 @@ git fsck --connectivity-only            # 无 missing 即可（dangling 属正�
 
 **更根本的事：先查清是谁在把仓库变成浅克隆。** 本仓库实测的真凶是 `skills/eng-doc-system/scripts/skill_selfcheck.sh`——它为了比对上游版本，对**来源仓库自己**执行 `git fetch --depth 1`。于是 `verify.sh` 每跑一次，仓库就从 46 个提交掉回 1 个，而 `verify.sh` 自己 rc=0、0 错 0 警。**一个只读的版本比对，无权改写别人的历史视图**。该脚本已改为：本地 `origin/<branch>` 有值就直接用、不联网；确需更新时用**不带 `--depth`** 的定向 fetch。所以现在的正确顺序是：先 `--unshallow` 修好，再确认 `verify.sh` 跑完仍是 `false`——若又变回 `true`，说明还有别的地方在偷偷 `--depth`。
 
+## 3.6 Skill 加载规则（先调用再执行）
+
+> 上一节的分支/发版线路是本仓库实际采用的结论；通用方法论原文在对应 skill 里。命中下列场景时**先调用 skill 再动手**，不要只凭 `AGENTS.md` 摘要或既有经验跳过——本仓库实测过「关键词出现过，但一次都没加载」的情况。
+
+| 场景 | 先调用的 skill |
+|------|----------------|
+| 代码审查 / PR / review / 合并前检查 / G3、G7 门禁怎么审 | `code-review` |
+| 发版 / 打 tag / 推版本 / 版本号冲突 / 回滚 / 灰度 / hotfix | `release-ops` |
+| 分支模型 / 环境提升 / 预发 / hotfix 回灌（需取通用方法论时） | `env-promotion` |
+| 多分支 / 开分支 / 并行会话 / worktree / 工作区隔离 / 交接与清理 | `parallel-work` |
+
+- 一条任务命中多个时**按顺序全部调用**：开空间（`parallel-work`）→ 提升（`env-promotion`）→ 占号打 tag（`release-ops`）；`code-review` 在提升边上给出审查结论。边界见 §1「skill 边界」。
+- 本仓库已定 trunk-based，§3.5 是唯一真源；加载 `env-promotion` 只为取通用方法论，**不得据此推翻 §3.5，也不得把方法论抄回本文件**。
+- skill 调用后才进入会话上下文，不是常驻；换新会话要用时重新调用。
+
 ## 4. 常用命令
 
 ```bash
