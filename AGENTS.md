@@ -22,17 +22,19 @@
 
 存放可复用 AI Skill。每个 skill 自包含：`SKILL.md`（入口 + 触发条件）→ `references/`（方法论）→ `assets/`（可复制模板）→ `scripts/`（自动化）。
 
-当前收录 5 个 skill（`verify.sh` 会核对这里的版本与各自 `VERSION` 一致）：
+当前收录 7 个 skill（`verify.sh` 会核对这里的版本与各自 `VERSION` 一致）：
 
 | Skill | 版本 | 职责 |
 |-------|------|------|
 | `eng-doc-system` | 1.14.4 | 工程文档体系 + 人机协同交付流水线 + **阶段技能注册表（到哪步调哪个 skill、怎么注册安装，含环境提升线路落点）** + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + 故障排查手册 |
-| `release-ops` | 1.0.1 | 幂等发版 + 补推分支 + CAS 占号 + 回滚决策 + 灰度放量；被 WORKFLOW S6.5 引用 |
-| `code-review` | 1.0.1 | A/B/C 分级审查 + 四层触角 + 留痕 + G3/G7 门禁意见；被 WORKFLOW S3/S7 引用 |
-| `parallel-work` | 1.0.1 | 一任务一分支一 worktree + 本地台账 + 会话交接与清理；不抢版本号，与发版占号是顺序关系 |
+| `release-ops` | 1.1.0 | 幂等发版 + 补推分支 + CAS 占号 + **号段启用即须登记** + 回滚决策 + 灰度放量；被 WORKFLOW S6.5 引用 |
+| `code-review` | 1.1.0 | A/B/C 分级审查 + 四层触角 + **第 5 层合并语义（单分支全绿 ≠ 合并后全绿）** + 留痕 + G3/G7 门禁意见；被 WORKFLOW S3/S7 引用 |
+| `parallel-work` | 1.1.0 | 一任务一分支一 worktree + 本地台账 + **端口/本地资源隔离** + **tag 落点校验** + 会话交接与清理；不抢版本号，与发版占号是顺序关系 |
 | `env-promotion` | 1.0.1 | 开发→测试→预发→生产的分支拓扑与提升线路：每条边的准入与签核、hotfix 回灌、漂移检查；不抢号、不打 tag |
+| `doc-audit` | 1.0.0 | 文档体系审查：**判据 → 结构/规模扫描 → 断链三类归因 → 号段与版本治理核对 → 结论分级留痕**；只记台账不动手 |
+| `ui-baseline` | 1.0.0 | 界面基线：**强制视口 + 自证断言 + 图与数同源 + 命名归档 + manifest 合并 + dif 判读**；只出证据，不修界面 |
 
-**skill 边界**：`eng-doc-system` 管落点与工序门禁，其余三个管"某类活动怎么做"，靠 `WORKFLOW.md` 引用而非复制方法论——复制即双真源。`code-review` 审单个改动的正确性，`eng-doc-system` 的 S10-R 审跨版本累积腐化，不可互相替代。`parallel-work` 管任务空间如何开与收；涉及发版时必须先按 `release-ops` 占号，再开 worktree——worktree 不隔离 `refs`，替代不了占号。 `env-promotion` 管“代码沿哪条边走到生产、要不要回灌”，不定义门禁本身；四者按 **开空间（parallel-work）→ 提升（env-promotion）→ 占号打 tag（release-ops）** 的顺序衔接，`code-review` 在提升边上提供审查结论。
+**skill 边界**：`eng-doc-system` 管落点与工序门禁，其余五个管"某类活动怎么做"，靠 `WORKFLOW.md` 引用而非复制方法论——复制即双真源。`code-review` 审单个改动的正确性（含合并语义），`doc-audit` 审文档体系本身有没有与仓库脱钩，`eng-doc-system` 的 S10-R 审跨版本累积腐化，三者不可互相替代。`parallel-work` 管任务空间如何开与收；涉及发版时必须先按 `release-ops` 占号，再开 worktree——worktree 不隔离 `refs`，替代不了占号。 `env-promotion` 管“代码沿哪条边走到生产、要不要回灌”，不定义门禁本身；`ui-baseline` 只提供可复现的界面证据，不判修不修。四类活动按 **开空间（parallel-work）→ 提升（env-promotion）→ 占号打 tag（release-ops）** 的顺序衔接，`code-review` 在提升边上提供审查结论，`doc-audit` / `ui-baseline` 作为审查的取证手段在需要时接入。
 
 ## 2. 目录结构
 
@@ -156,10 +158,12 @@ git fsck --connectivity-only            # 无 missing 即可（dangling 属正�
 
 | 场景 | 先调用的 skill |
 |------|----------------|
-| 代码审查 / PR / review / 合并前检查 / G3、G7 门禁怎么审 | `code-review` |
-| 发版 / 打 tag / 推版本 / 版本号冲突 / 回滚 / 灰度 / hotfix | `release-ops` |
+| 代码审查 / PR / review / 合并前检查 / G3、G7 门禁怎么审 / 语义冲突 / 两侧单跑全绿合并红 | `code-review` |
+| 发版 / 打 tag / 推版本 / 版本号冲突 / 回滚 / 灰度 / hotfix / 新开号段 / 号段登记 | `release-ops` |
 | 分支模型 / 环境提升 / 预发 / hotfix 回灌（需取通用方法论时） | `env-promotion` |
-| 多分支 / 开分支 / 并行会话 / worktree / 工作区隔离 / 交接与清理 | `parallel-work` |
+| 多分支 / 开分支 / 并行会话 / worktree / 工作区隔离 / 端口占用 / tag 不在主线 / 交接与清理 | `parallel-work` |
+| 文档审查 / 梳理文档 / 文档过时 / 断链 / 目录过大 / 号段登记核对 | `doc-audit` |
+| 界面基线 / 界面截图 / 截图存档 / 多视口 / 视口宽度 / 横向溢出判定 / UI 回归 | `ui-baseline` |
 
 - 一条任务命中多个时**按顺序全部调用**：开空间（`parallel-work`）→ 提升（`env-promotion`）→ 占号打 tag（`release-ops`）；`code-review` 在提升边上给出审查结论。边界见 §1「skill 边界」。
 - 本仓库已定 trunk-based，§3.5 是唯一真源；加载 `env-promotion` 只为取通用方法论，**不得据此推翻 §3.5，也不得把方法论抄回本文件**。

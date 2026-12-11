@@ -128,6 +128,19 @@ for d in "$SKILLS_DIR"/*/; do
       else
         fail "Shell 语法错误 $(basename "$sh")"
       fi
+      # 变量名后紧跟全角标点会被 bash 吞进变量名（`$TAG，` → 变量 `TAG，`），
+      # set -u 下报 unbound variable，**真正的错误信息打不出来**，rc 也变。
+      # 本仓库已踩五次（install.sh / test-install / eng-doc-system / release 系列）。
+      # 此前只有 test-version-claim.sh 检测**生成骨架**那一份，skills/*/scripts 下
+      # 实际分发的脚本无人检查——于是 release.sh 的两处、version-claim.sh 的两处
+      # 长期以"绿灯"状态存在。这里补上对全部分发脚本的检测。
+      # 只认全角括号/冒号/逗号/句号等；半角 `$x( ...` 在 bash 里是合法语法（命令替换
+      # 的另一写法），不在此列，误报会让人关掉这条断言。
+      if grep -qE '\$[a-zA-Z_][a-zA-Z0-9_]*[（）：，。、；！？]' "$sh" 2>/dev/null; then
+        fail "$(basename "$sh") 有变量名后紧跟全角标点（bash 会吞进变量名，set -u 下报 unbound variable；改 \${var}）"
+      else
+        ok "$(basename "$sh") 无全角标点吞变量名"
+      fi
     done
   fi
 done

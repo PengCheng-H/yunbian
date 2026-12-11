@@ -2,6 +2,20 @@
 
 All notable changes to `parallel-work` are documented here. Format follows Keep a Changelog.
 
+## [1.1.0] - 2026-12-11
+
+### Added
+
+- **`references/resource-isolation.md`：端口与本地资源隔离。** worktree 只隔离文件与索引，**端口、测试库、缓存目录、socket 全在它管辖之外**，并行时表现为"随机失败、报错与真实原因无关"。要点：① 一任务一端口段，端口按 `task-id` 确定性推出、走环境变量下发，**不改源码里的端口常量**（并行时每个会话都会改同一行，合并必冲突，且该冲突与业务意图无关）；② 配置项写了却不生效时，先查有没有更晚执行的钩子在**整体覆盖**——实测案例是上游插件的 `config` 钩子重写 `server`，只合并 `host`/`fs`/`watch` 而 `port` 被排除，修法是 `enforce: 'post'` 再落一次；③ **改配置后必须逐场景实测**（缺省 / 指定 / 被占用顺延），只测缺省等于没测——缺省值与硬编码值相同时两种实现看起来一模一样；④ 断言"实际端口 == 期望端口"，不是"进程起来了"（端口错了也能起来，连上别人的服务）。
+- **`branch-lifecycle.md` 新增 §五「tag 必须落在主线祖先上」。** 并行任务最隐蔽的遗留物不是没人管的分支，而是**打在了任务分支上、从未进入主线的 tag**：tag 还在，但"已发布"这件事失去主线依据；任务分支被 rebase 或丢弃后，它指向一个孤立提交，而表面完全正常。给出三条拓扑命令与**第四件前提**（`rev-parse --is-shallow-repository` 必须为 `false`，否则前三条全在说谎）；并把「等价」的判据写死为**代码目录 `git diff --stat` 为空差异**——"大概是同一件事"在审查里等于没判。
+- `SKILL.md` 的 Workflow 插入 Step 4「补齐环境并占用端口」（含 `lsof` 占用自检，要求打印占用进程与 cwd），原 Step 4–6 顺延为 5–7；收口步骤补「打过 tag 的先验它在主线内」。
+
+### Changed
+
+- Core Principles 第 6 条从"环境自带"扩为"环境自带，端口自占"。
+- `coordination.md` 新增「资源抢占与台账的关系」：台账同时是**端口的分配依据**，端口偏移由 `task-id` 推出，换会话时不必重新猜。
+- frontmatter `description` 补触发词：端口占用、端口冲突、tag 不在主线。
+
 ## [1.0.1] - 2026-12-08
 
 - **命中触发场景必须先加载本 skill**：frontmatter `description` 追加「命中上述触发词必须先加载本 skill」，Workflow 开头补一条执行提醒，避免只知道触发词、却没把 skill 加载进会话就凭经验开工。

@@ -44,7 +44,7 @@ case "$ACTION" in
       case "$1" in --topic) [ $# -ge 2 ] || usage; TOPIC="$2"; shift 2 ;; *) shift ;; esac
     done
     [ -n "$VERSION" ] || usage
-    [ -f "$REGISTRY" ] || die "缺版本登记表: $REGISTRY（先用 eng-doc-system 初始化骨架）"
+    [ -f "$REGISTRY" ] || die "缺版本登记表: ${REGISTRY}（先用 eng-doc-system 初始化骨架）"
     if git tag -l "$VERSION" | grep -q .; then die "$VERSION 已有 tag，不可再占"; fi
     if grep -q "$VERSION" "$REGISTRY"; then die "$VERSION 已在登记表中（可能已被别人占）"; fi
 
@@ -54,7 +54,7 @@ case "$ACTION" in
     git commit -m "claim $VERSION: ${TOPIC:-占位}" || die "占号提交失败"
     # 关键：推送被 non-fast-forward 拒绝 = 有人先占了 = CAS 失败
     if git push "$REMOTE" "HEAD:$BRANCH"; then
-      echo "已占号 $VERSION（远端登记成功）"
+      echo "已占号 ${VERSION}（远端登记成功）"
     else
       echo "占号失败：远端已被别人更新，请重新拉取并换号" >&2
       git reset --soft HEAD~1 || true

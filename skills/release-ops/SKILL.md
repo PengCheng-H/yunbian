@@ -1,8 +1,8 @@
 ---
 name: release-ops
-description: 工程发版操作：幂等打 tag、推分支、版本号抢占、变更单、回滚决策、灰度放量。触发：发版、打 tag、推版本、版本号冲突、多 Agent 抢号、回滚、灰度、hotfix。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
+description: 工程发版操作：幂等打 tag、推分支、版本号抢占、号段登记、变更单、回滚决策、灰度放量。触发：发版、打 tag、推版本、版本号冲突、多 Agent 抢号、新开号段、号段登记、号段断档、回滚、灰度、hotfix。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.1
+  version: 1.1.0
   agent_created: true
 ---
 
@@ -26,7 +26,7 @@ metadata:
 
 1. **幂等优先**：同一条命令跑一次和跑两次收敛到同一结果；任何一步失败，重跑即可，不需要人工清理现场。
 2. **绝不移动已存在的 tag**：tag 一旦 push 就是别人的；本地已有但指向不同提交、远程已有但指向不同提交，一律报错退出，不 `--force`。
-3. **先占号再动工**（多 Agent 场景）：版本号是全局唯一资源，用共享远端的 non-fast-forward 当分布式锁，不用额外锁服务；worktree 不隔离 refs，不能替代占号。
+3. **先占号再动工**（多 Agent 场景）：版本号是全局唯一资源，用共享远端的 non-fast-forward 当分布式锁，不用额外锁服务；worktree 不隔离 refs，不能替代占号。**号段本身就是资源**：新开一条号段必须登记，未登记的号段没有防撞号作用，只是看起来有。**一个提交只打一条号段的 tag**，"既改代码又改文档"归属功能版，不再额外打文档号。
 4. **tag 与分支分开推**：打 tag 和推分支是两件事；漏推分支会导致 `origin/main` 落后于 tag（本规范出处仓库 repo-v1.1.17 真实踩过）。
 5. **发版 = 一次可追溯事件**：变更单、tag 消息、CHANGELOG、归档四者对齐，tag 消息取自 CHANGELOG 条目，不在多处手写。
 6. **回滚也是一次发版**：回滚不删 tag、不改历史，而是发一个新版本把状态移回去，并保留事故记录。
@@ -45,12 +45,14 @@ metadata:
 
 > **先加载再动手**：命中「When to Use」的场景时必须先把本 skill 加载进会话，不得只凭项目规则摘要或既有经验跳过。
 
-### Step 1 — 判定改动级别与版本号
+### Step 1 — 确认号段已登记，再判定改动级别与版本号
 
-按 SemVer：破坏性 = MAJOR，新增能力 = MINOR，修正 = PATCH。先看已有 tag 与 CHANGELOG，确认目标号未被占用（见 `references/versioning.md`）。
+**先看号段，再看号。** 若这次要用一条**尚未登记**的号段（如为文档另起 `docs-vX.Y.Z`），先把它登记进版本登记表——写清前缀、起始号、用途、责任人。未登记的号段不参与防撞号，等于开了一条无人值守的计数线。实测反例：`docs-v1.0.x` 已用到 81，登记表里零记载，registry 只覆盖了三分之一的号段却毫无提示。
 
-- 产物：目标版本号 + CHANGELOG 新条目（首句完整，作为 tag 消息）。
-- 验收：号未占用；CHANGELOG 条目已写且首句不以冒号收尾。
+再按 SemVer：破坏性 = MAJOR，新增能力 = MINOR，修正 = PATCH。先看已有 tag 与 CHANGELOG，确认目标号未被占用（见 `references/versioning.md`）。
+
+- 产物：已登记号段 + 目标版本号 + CHANGELOG 新条目（首句完整，作为 tag 消息）。
+- 验收：号段表「最新已用 / 下一可用」与 `git tag -l "<前缀>*" --sort=v:refname | tail -1` 一致；号未占用；CHANGELOG 条目已写且首句不以冒号收尾。
 
 ### Step 2 — 多 Agent 场景先占号
 
@@ -82,7 +84,7 @@ metadata:
 
 ## Bundled Resources
 
-- `references/versioning.md` — 版本号语义、CAS 抢占原理、worktree 局限、并发实践（端口/测试库/CI concurrency）。
+- `references/versioning.md` — 版本号语义、**号段启用即须登记（含断档与一提交双号的判据）**、CAS 抢占原理、worktree 局限、并发实践（端口/测试库/CI concurrency）。
 - `references/rollback.md` — 回滚 vs 前滚判断树、回滚执行步骤、事故记录模板引用。
 - `references/canary.md` — 灰度放量阶梯、熔断信号、观察窗口。
 - `assets/CHANGELOG-条目.tpl` — 发版事件记录模板（标题、变更、影响、验证、回滚点）。

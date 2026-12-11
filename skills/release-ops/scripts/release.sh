@@ -65,7 +65,7 @@ fi
 # 本地已有 tag：指向一致则复用，不一致则报错（绝不移动）
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   local_commit="$(git rev-parse "$TAG^{commit}")"
-  [ "$local_commit" = "$target_commit" ] || die "本地 $TAG 指向 $local_commit，与目标 $target_commit 不符；拒绝移动"
+  [ "$local_commit" = "$target_commit" ] || die "本地 ${TAG} 指向 ${local_commit}，与目标 ${target_commit} 不符；拒绝移动"
   echo "本地 tag $TAG 已存在且指向一致，复用"
 else
   git tag -a "$TAG" -m "$MSG" "$target_commit"
@@ -78,7 +78,7 @@ fi
 remote_line="$(git ls-remote --tags "$REMOTE" "refs/tags/$TAG" 2>/dev/null || true)"
 if [ -n "$remote_line" ]; then
   remote_commit="$(printf '%s' "$remote_line" | awk '{print $1}')"
-  [ "$remote_commit" = "$target_commit" ] || die "远端 $TAG 指向 $remote_commit，与目标不符；拒绝强推"
+  [ "$remote_commit" = "$target_commit" ] || die "远端 ${TAG} 指向 ${remote_commit}，与目标不符；拒绝强推"
   echo "远端 $TAG 已同步"
 else
   git push "$REMOTE" "refs/tags/$TAG"
