@@ -241,6 +241,78 @@ else
   fi
 fi
 
+# 4e. 实际 tag 必须都在 main 的祖先链上。
+# 为什么加这条：4c「分支线路定义」只断言 **AGENTS.md 里写了 trunk-based/squash/annotated
+# 这三个词**——规则存在 ≠ 事实成立。一个 tag 被挪到别的分支、或者打在没合回 main 的
+# 提交上，4c 照样全绿，因为它读的是文档而不是仓库。本仓库用户反复看到「tag 和 main
+# 不在一条线上」，正是这类无声漂移。
+#
+# 浅克隆下必须跳过：merge-base --is-ancestor 依赖完整历史，历史被截断时会把
+# **早在主线内的老 tag** 判成「不在 main 上」（§3.5 记录过这个假象）。
+# 在假象上报警比不报更糟——人会顺着错误结论去改分支模型。CI 的 checkout
+# 默认 fetch-depth:1，故 CI 上只给一条 ok 说明，本地非浅克隆时才严格判。
+#
+# 基准取的是 **本地 main 或 origin/main 中较新的那个**，不是无脑取 origin/main。
+# 为什么：release.sh 打完 tag 之后如果还没跑 push-main.sh，本地 main 已含该 tag
+# 的提交、远端还停在上一版——此时拿 origin/main 当基准，会把刚打好的 tag 判成
+# 「还没合回主线」。那是最危险的一种误报：它出现在**发版的中间态**，
+# 而人正忙着发版，最可能顺手把它关掉。
+echo ""
+echo "== tag 与 main 的祖先关系 =="
+if [ "$BASE_SHALLOW" != "false" ]; then
+  ok "浅克隆，跳过祖先关系判断（历史不完整时该判断不可信，见 AGENTS.md §3.5）"
+else
+  _main_ref=""
+  _cand=""
+  for _r in main origin/main; do
+    if git -C "$REPO_ROOT" rev-parse --verify -q "$_r" >/dev/null 2>&1; then
+      _cand="${_cand}${_r} "
+    fi
+  done
+  if [ -n "$(printf '%s' "${_cand}" | tr -d ' ')" ]; then
+    # 两个都在时取更新的：tag 是本地打的，本地可能领先远端。
+    if printf '%s' "$_cand" | grep -q 'main ' && printf '%s' "$_cand" | grep -q 'origin/main '; then
+      if git -C "$REPO_ROOT" merge-base --is-ancestor origin/main main 2>/dev/null; then
+        _main_ref="main"          # 本地 main 领先或持平于 origin/main
+      else
+        _main_ref="origin/main"   # 远端更新（或已分叉），以远端为准
+      fi
+    elif printf '%s' "$_cand" | grep -q 'origin/main '; then
+      _main_ref="origin/main"
+    else
+      _main_ref="main"
+    fi
+  fi
+
+  if [ -z "$_main_ref" ]; then
+    warn "既没有 origin/main 也没有 main，跳过 tag 祖先关系判断"
+  else
+    _tag_total=0
+    _tag_off=0
+    _off_list=""
+    # 只判本仓库自己的 repo-v* tag；别的号段（如 docs-v*）由各自规则管，
+    # 一律套 main 祖先会误伤——先把范围收窄，再谈严格。
+    while IFS= read -r _t; do
+      [ -n "$_t" ] || continue
+      _tag_total=$((_tag_total + 1))
+      if ! git -C "$REPO_ROOT" merge-base --is-ancestor "$_t" "$_main_ref" 2>/dev/null; then
+        _tag_off=$((_tag_off + 1))
+        _off_list="${_off_list}${_t} "
+      fi
+    done <<EOF
+$(git -C "$REPO_ROOT" tag -l 'repo-v*' 2>/dev/null || true)
+EOF
+
+    if [ "$_tag_total" -eq 0 ]; then
+      warn "仓库里没有任何 repo-v* tag，祖先关系无从判断"
+    elif [ "$_tag_off" -eq 0 ]; then
+      ok "${_tag_total} 个 repo-v* tag 全部在 ${_main_ref} 的祖先链上"
+    else
+      fail "${_tag_off}/${_tag_total} 个 tag 不在 ${_main_ref} 祖先链上：${_off_list}——tag 落在未合回主线的提交上，或已被挪动。规则见 AGENTS.md §3.5（tag 必须与 main 同一条线）"
+    fi
+  fi
+fi
+
 # 5. 模板内部链接（.tpl 之间）
 echo ""
 echo "== 模板内部链接 =="python3 - "$SKILLS_DIR" <<'PY'
@@ -995,6 +1067,16 @@ PY
     ok "CI 调用流程门禁回归测试"
   else
     fail "CI 未调用 scripts/test-hooks.sh（门禁装不上/拦不住时会无人察觉）"
+  fi
+
+  # §4e 的回归也必须在 CI 里跑，理由同上但更尖锐：§4e 判断依赖完整 git 历史，
+  # 而 CI 的 checkout 是**浅克隆**——不在这里跑，就永远不会在「浅克隆 + 陌生 git」
+  # 这个真实组合下验证过"跳过"分支是否真的成立。
+  if [ -x "$REPO_ROOT/scripts/test-tag-lineage.sh" ] \
+     && grep -Eq '^[[:space:]]*run:.*test-tag-lineage\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
+    ok "CI 调用 tag 祖先关系回归测试"
+  else
+    fail "CI 未调用 scripts/test-tag-lineage.sh（§4e 失效时表现为全绿，无人察觉）"
   fi
 
   # 宿主落点三处一致：install.sh 的 dest_root() / 矩阵文档 / 测试断言。

@@ -119,6 +119,16 @@ feat/xxx ──PR──> 四道门禁 ──squash──> main ──release.sh�
 - **版本号只增不跳**，且每次递增都要有对应 tag。历史遗留的 `v1.1.7/8/9` 断档是当时三次改动攒成一次提交所致，已在 `CHANGELOG` 申明，**不补标**（补标会让三个 tag 指向同一提交，更乱）。
 - 已发布的 tag **永不移动、永不复用**；发错了就往前发新版本。
 
+**这一节由 `verify.sh` §4e 机器校验，不只是文本约定。** 它逐个判断 `repo-v*` tag 是否是 `main` 的祖先，漂移的会被逐个点名并计为错误。为什么需要这条：此前 `verify.sh` 里关于线路的检查（§4c）只断言 **AGENTS.md 里写了 `trunk-based`/`squash`/`annotated` 三个词**——规则存在 ≠ 事实成立，tag 被挪到别的分支而文档一字未改时，门禁照样全绿。这正是「tag 和 main 不在一条线上」能长期无人察觉的原因。
+
+两个实现细节值得记住：
+
+- **浅克隆下必须跳过。** `merge-base --is-ancestor` 依赖完整历史，被 `--depth` 截断后会把**早在主线内的老 tag** 判成「不在 main 上」（§3.5 记过这个假象）。CI 的 checkout 默认 `fetch-depth: 1`，因此在 CI 上这条只输出一条说明。在假象上报警比不报更糟——人会顺着错误结论去改分支模型。
+- **基准取本地 `main` 与 `origin/main` 中较新的那个，不是无脑取远端。** `release.sh` 打完 tag 后如果还没跑 `push-main.sh`，本地已含该 tag、远端还停在上一版；此时拿远端当基准会把刚打好的 tag 判成「还没合回主线」。那是最危险的误报——它出现在发版的中间态，而人正忙着发版，最可能顺手把它关掉。
+- **只判 `repo-v*` 号段。** 别的号段（`docs-v*` 等）由各自规则管，一律套 main 祖先会误伤。
+
+回归测试：`./scripts/test-tag-lineage.sh`（已接入 CI 与 `verify.sh`）。
+
 ### 看得懂历史的两个提醒
 
 `git tag --sort=creatordate`（GitHub Tags 页用的排序）与提交拓扑顺序**不是一回事**。要判断 tag 相对于 `main` 的位置，用拓扑而非时间：
@@ -195,6 +205,9 @@ bash skills/eng-doc-system/scripts/skill_selfcheck.sh
 
 # release.sh 的回归测试（本地 bare 仓库，不碰网络）
 ./scripts/test-release.sh
+
+# tag 是否都在 main 祖先链上（§4e）的回归测试
+./scripts/test-tag-lineage.sh
 
 # CHANGELOG 结构校验（标题 / 倒序 / 日期 / 条目 / tag 对应）+ 校验器自测
 python3 scripts/verify-changelog.py

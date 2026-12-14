@@ -100,6 +100,13 @@ jobs:
       - name: 流程门禁回归（hook 装得上、拦得住、放得对）
         run: ./scripts/test-hooks.sh
 
+      # verify.sh §4e 是仓库里唯一真的去判断「tag 有没有落在未合回主线的提交上」
+      # 的地方——§4c 只读 AGENTS.md 里的关键词，规则存在≠事实成立。
+      # §4e 一旦失效（比如重构时把 merge-base 那行写错），没有任何别的检查
+      # 会发现，而它的失效表现恰好是全绿。所以必须有自己的回归。
+      - name: tag 与 main 祖先关系回归（漂移必须被点名、号段边界不误伤）
+        run: ./scripts/test-tag-lineage.sh
+
       - name: 端到端生成验证（full 模式）
         run: |
           set -euo pipefail
