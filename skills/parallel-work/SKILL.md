@@ -2,13 +2,13 @@
 name: parallel-work
 description: 多分支与并行会话工作区规范：为同一仓库的多个任务建立独立分支与 git worktree，覆盖分支命名、任务↔分支↔worktree 台账、端口与本地资源隔离、tag 落点校验、同步合并、会话交接与清理。触发：多分支、开分支、并行开发、多个 AI 会话、独立 worktree、工作区隔离、任务分支、worktree 清理、分支冲突、端口占用、端口冲突、tag 不在主线。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.1.1
+  version: 1.1.2
   agent_created: true
   # 展示名真源，见 code-review/SKILL.md 里的长注释（各平台从哪读的不一样）。
-  display_name_zh: 并行工作区
-  display_name_en: Parallel Work
-  tagline_zh: 多任务多会话各自开 worktree，分支有台账、端口不打架、断了能接上
-  tagline_en: One worktree per task, with a ledger, port isolation, and handoff
+  display_name_zh: 多任务管理师
+  display_name_en: Parallel Task Manager
+  tagline_zh: 几个任务同时开工，各占一份代码和端口，谁也不踩谁，会话断了能接上
+  tagline_en: One worktree per task, no port collisions, resumable after a break
 ---
 
 # 并行工作区规范（Parallel Work）

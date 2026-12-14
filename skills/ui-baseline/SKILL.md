@@ -2,13 +2,13 @@
 name: ui-baseline
 description: 界面基线截图与量测工序：多端启动、强制视口、截图与数值同源、命名归档、基线 dif。触发：界面基线、界面截图、截图存档、多视口截图、视口宽度、横向溢出判定、响应式检查、UI 回归、视觉回归、界面审查证据。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.1
+  version: 1.0.2
   agent_created: true
   # 展示名真源，见 code-review/SKILL.md 里的长注释（各平台从哪读的不一样）。
-  display_name_zh: 界面基线
-  display_name_en: UI Baseline
-  tagline_zh: 强制视口 + 截图与数值同源，别让基线本身是张假图
-  tagline_en: Forced viewports and screenshot/number provenance for UI baselines
+  display_name_zh: 界面检查师
+  display_name_en: UI Inspector
+  tagline_zh: 截的图其实是 500 宽裁成 390 的假图？统一视口截图，图上的数字和实际对得上
+  tagline_en: Fixed viewports and honest screenshots for before/after comparison
 ---
 
 # 界面基线（UI Baseline）

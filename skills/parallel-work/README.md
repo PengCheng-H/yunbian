@@ -1,4 +1,4 @@
-# parallel-work（并行工作区）
+# parallel-work（多任务管理师）
 
 并行工作区 skill。把「一个任务 = 一条短命分支 + 一个独立 worktree + 一条本地台账」变成可执行动作。
 

@@ -2,13 +2,13 @@
 name: doc-audit
 description: 文档体系审查工序：判据先行、结构与规模扫描、断链归因、号段与版本治理核对、结论分级与留痕。触发：文档审查、文档审计、梳理文档、文档是否过时、断链检查、目录太大、文档体系体检、号段登记核对、AI 读不懂文档。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.1
+  version: 1.0.2
   agent_created: true
   # 展示名真源，见 code-review/SKILL.md 里的长注释（各平台从哪读的不一样）。
-  display_name_zh: 文档体检
-  display_name_en: Doc Audit
-  tagline_zh: 查断链、过期版本号、号段重复——文档不能再写着 v1.72 实际 v1.73
-  tagline_en: Catch broken links, stale versions, and duplicated numbers
+  display_name_zh: 文档管理师
+  display_name_en: Doc Manager
+  tagline_zh: 文档里还写着 v1.72，代码已经到 v1.73——断链、过期版本号、重复编号一次查清
+  tagline_en: Find broken links, stale versions, and duplicate numbers
 ---
 
 # 文档审查（Doc Audit）

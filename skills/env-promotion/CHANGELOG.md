@@ -4,6 +4,15 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [1.0.3] - 2026-12-14
+
+### Changed
+
+- **展示名从「环境提升线路」改为「部署管理师」，tagline 同步重写。** 上一版（1.1.1 及之前）的展示名直接把内部术语搬上了货架：「幂等」「基线」「并行」「总纲」「线路」这些词，我因为读过 SKILL.md 所以一眼就懂，但**用户没读过，看到只会懵**。用户原话是「文档体检是啥意思，不能是产品文档管理师之类的？」——问题成立。
+- **新口径**：名字里必须有**用户日常会说的动作词**（管理 / 部署 / 检查 / 审查），后面跟角色词；七个 skill 成一套，而不是七个互不相干的条目。tagline 改为**用户的原话痛点**，不堆术语。
+- 展示名与 tagline 的单一真源仍在 `SKILL.md` 的 `metadata`（`display_name_zh` / `display_name_en` / `tagline_zh` / `tagline_en`），`marketplace.json` 的 `displayName` 由门禁断言与之一致。上架 WorkBuddy / 腾讯 SkillHub 时照抄。
+- README 标题同步改为 `# env-promotion（部署管理师）`。
+
 ## [1.0.2] - 2026-12-14
 
 ### Changed

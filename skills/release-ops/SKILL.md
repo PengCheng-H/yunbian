@@ -2,13 +2,13 @@
 name: release-ops
 description: 工程发版操作：幂等打 tag、推分支、版本号抢占、号段登记、变更单、回滚决策、灰度放量。触发：发版、打 tag、推版本、版本号冲突、多 Agent 抢号、新开号段、号段登记、号段断档、回滚、灰度、hotfix。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.1.1
+  version: 1.1.2
   agent_created: true
   # 展示名真源，见 code-review/SKILL.md 里的长注释（各平台从哪读的不一样）。
-  display_name_zh: 幂等发版
-  display_name_en: Release Ops
-  tagline_zh: 打 tag 重跑不炸、两个会话不抢号、推了 tag 不忘推分支
-  tagline_en: Idempotent tagging, version claiming, and rollback decisions
+  display_name_zh: 发版管理师
+  display_name_en: Release Manager
+  tagline_zh: 重跑发版不报 already exists，两个 AI 同时发版不抢版本号，推了 tag 不忘推分支
+  tagline_en: Idempotent tagging, version claiming, and safe rollback
 ---
 
 # 发版操作规范（Release Ops）

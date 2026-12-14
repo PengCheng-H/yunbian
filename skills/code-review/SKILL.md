@@ -2,7 +2,7 @@
 name: code-review
 description: 代码审查方法：审查分级、分层清单、审查触角、合并语义冲突、留痕与门禁联动、反模式。触发：代码审查、review、PR 审查、合并前检查、G3/G7 门禁怎么审、审什么、审查清单、语义冲突、合并后测试失败、两侧单跑全绿合并红。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.1.1
+  version: 1.1.2
   agent_created: true
   # 展示名（市场/商店卡片上显示的那个「大标题」，不是 name）。
   # Agent Skills 标准没有 display_name 字段，各平台各读各的：
@@ -10,10 +10,15 @@ metadata:
   #   Claude 插件市场           → .claude-plugin/marketplace.json 的 displayName（门禁断言与这里一致）
   #   skills.sh                 → 只显示 name，这里的中文不生效，靠 description 首句
   # 所以这里是**单一真源**：上架任何平台照抄，不要在别处另写一份。
-  display_name_zh: 代码审查
-  display_name_en: Code Review
-  tagline_zh: 审查分级 + 分层清单 + 留痕，让「确认」不再是签字画押
-  tagline_en: Tiered checklists that turn sign-off into evidence
+  #
+  # 命名口径（repo-v1.1.50 定）：名字里必须有**用户日常会说的动作词**
+  # （管理 / 部署 / 检查 / 审查），后面跟角色词，七个 skill 成一套。
+  # 不用「幂等」「基线」「并行」这类圈内行话——用户没读过 SKILL.md，看不懂。
+  # tagline 承担「为什么该点进来」，写成用户的原话痛点，不堆术语。
+  display_name_zh: 代码审查官
+  display_name_en: Code Reviewer
+  tagline_zh: 别再让「已确认」变成走过场——按清单分层审，审完留下证据
+  tagline_en: Tiered checklists that leave evidence, not just a sign-off
 ---
 
 # 代码审查规范（Code Review）
