@@ -107,12 +107,29 @@ skill 本体遵循 [Agent Skills 开放标准](https://agentskills.io)，装到�
 
 | 方式 | 命令 / 操作 | 说明 |
 |---|---|---|
+| **一条命令装**（推荐） | `curl -fsSL https://raw.githubusercontent.com/PengCheng-H/yunbian/main/scripts/install-remote.sh \| bash` | 自动取快照 + 装进宿主 + 复核。加 `-s -- --host claude` 换宿主，`-s -- --skill release-ops` 只装一个 |
 | **skills.sh** | `npx skills add PengCheng-H/yunbian` | 按 skill 逐个选择安装。**这句命令本身就是收录来源**——skills.sh 是遥测驱动，有人装才会被索引 |
 | **Claude 插件市场** | `/plugin marketplace add PengCheng-H/yunbian`<br>然后 `/plugin install code-review@yunbian` | 按 `.claude-plugin/marketplace.json` 分发，卡片显示中文展示名 |
 | **单包离线** | 从 [Releases](https://github.com/PengCheng-H/yunbian/releases) 或 `./scripts/pack-skill.sh all` 取 zip，解压进对应宿主的 skills 目录 | 给按「一个 skill 一张卡片」审的市场（腾讯 SkillHub 等）和企业内网分发 |
 
-> 单包 zip 的结构是 `code-review/SKILL.md`（带一层同名目录），**解压后不能多套一层**——`code-review/code-review/SKILL.md` 宿主会找不到。
-> 所以解压到宿主 skills 目录时用 `unzip xx.zip -d ~/.claude/skills/`，别先建目录再解压进去。
+一条命令装的常用变体：
+
+```bash
+# 换宿主（默认 workbuddy）
+curl -fsSL .../install-remote.sh | bash -s -- --host claude
+# 只装一个 skill
+curl -fsSL .../install-remote.sh | bash -s -- --skill release-ops --host claude
+# 装到某个项目（随项目走）
+curl -fsSL .../install-remote.sh | bash -s -- --host claude --project ~/work/myproj
+# 锁版本（企业内网建议）
+curl -fsSL .../install-remote.sh | bash -s -- --ref repo-v1.1.54
+# 只看看会做什么，不写文件
+curl -fsSL .../install-remote.sh | bash -s -- --dry-run
+```
+
+> 依赖只有 `curl` 和 `python3`（macOS 与主流 Linux 都自带）。**解压刻意不用 `unzip`**——实测 Info-ZIP 6.00 解 GitHub archive 时会把带 UTF-8 标志位的中文文件名解坏，且会交互式追问，`curl | bash` 场景下直接失败。
+>
+> 单包 zip 的结构是 `code-review/SKILL.md`（带一层同名目录），**解压后不能多套一层**——`code-review/code-review/SKILL.md` 宿主会找不到。所以解压到宿主 skills 目录时用 `unzip xx.zip -d ~/.claude/skills/`，别先建目录再解压进去。
 
 安装后位置（用户级）：
 - WorkBuddy：`~/.workbuddy/skills/eng-workflow/`

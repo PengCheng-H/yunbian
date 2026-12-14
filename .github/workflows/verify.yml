@@ -86,6 +86,18 @@ jobs:
       - name: 安装脚本回归（install.sh 参数防护 + 多宿主映射）
         run: ./scripts/test-install.sh
 
+      # install-remote.sh 是「没 clone 仓库」的人的唯一入口（curl | bash）。
+      # 它的失败模式与 install.sh 正交，必须单独钉住：
+      #   ① 无 .git 的目录里 rc 必须为 0——install_one 末尾 `[ ... ] && echo` 曾让
+      #      函数返回 1，而这恰好只在「源目录不是 git 仓库」时触发，即首装必中；
+      #   ② GitHub archive zip 里带 UTF-8 标志位的中文文件名，Info-ZIP 6.00 会解坏
+      #      并交互式追问（管道场景 rc=50，skills/ 根本没解出来）→ 必须用 python3；
+      #   ③ 网络阶段必须有超时，否则弱网下首屏挂死；
+      #   ④ 子命令必须 </dev/null，否则 curl | bash 时子命令会吃掉脚本本身。
+      # 测试不联网（用本地造的 zip 与必然 404 的仓库名），所以 CI 上稳定可复现。
+      - name: 远端安装回归（install-remote.sh 取包 + 解压 + 复核）
+        run: ./scripts/test-install-remote.sh
+
       # portable.sh 把 skill 摊平成单文件，供不支持目录结构的宿主使用
       # （Windsurf .windsurfrules / Copilot instructions）。
       # 它的两个失信点必须钉住：① references 内联后标题不降级 → 层次被压平；

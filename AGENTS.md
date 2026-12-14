@@ -96,6 +96,7 @@ feat/xxx ──PR──> 四道门禁 ──squash──> main ──release.sh�
 
 1. `./scripts/verify.sh` — 0 错 0 警
 2. `./scripts/test-install.sh` — 全过（改 `install.sh` 时还需反向验证断言会红）
+2b. `./scripts/test-install-remote.sh` — 全过。**改 `install.sh` 或 `install-remote.sh` 时必须一起跑**：`install-remote.sh` 复用前者，前者的返回码语义变化会直接让首装链路失败（`repo-v1.1.55` 的 rc=1 bug 就是这么暴露的）
 3. `python3 scripts/verify-changelog.py` — 通过
 4. CI `verify` 工作流 — 绿（若走了 PR；直接推 `main` 时由推送后的 CI 兜底）
 

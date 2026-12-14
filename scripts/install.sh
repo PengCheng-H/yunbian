@@ -219,7 +219,10 @@ install_one() {
   fi
 
   local ver="?" commit="" remote=""
-  [ -f "$src/VERSION" ] && ver="$(tr -d '[:space:]' < "$src/VERSION")"
+  # 同样写成 if 而不是 `[ -f ... ] && ver=...`：它虽然在函数中间、后面还有命令
+  # 会覆盖退出码，但同一函数里留两种风格，下次重构挪动顺序就会复发上面那个 bug。
+  # 本仓库的纪律是：只要 `&&` 的左侧可能为假，就写成 if。
+  if [ -f "$src/VERSION" ]; then ver="$(tr -d '[:space:]' < "$src/VERSION")"; fi
   if git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     commit="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
     remote="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
@@ -227,7 +230,18 @@ install_one() {
   write_meta "$dst" "$name" "$ver" "$commit" "$remote" "$host"
 
   echo "installed: $name@$ver -> $dst  [host=$host]"
-  [ -n "$commit" ] && echo "  来源: ${REPO_ROOT} @ $(git -C "$REPO_ROOT" rev-parse --short "$commit")"
+  # ⚠ 这里必须写成 if 语句，不能写成 `[ -n "$commit" ] && echo ...`。
+  #   `a && b` 是**列表**，它的退出码是最后一个执行项的状态：commit 为空时
+  #   `[ -n "" ]` 返回 1，整个列表返回 1，而它恰是 install_one 的最后一条命令，
+  #   于是**函数返回 1，install.sh 退出码 1**——文件其实已经装好了。
+  #   这个 bug 在 git 仓库内永远不显形（本机测 install.sh 一直是 rc=0），
+  #   因为那里 commit 非空；只有「无 .git 的快照目录」才触发，也就是
+  #   install-remote.sh 解压出来的那个临时目录——**首装场景 100% 命中**。
+  #   它是被 install-remote.sh 的 `|| die 1 "安装脚本执行失败"` 兜出来的：
+  #   前者看到 rc=1 就报失败，而用户此刻文件其实已经到位，会以为装坏了。
+  if [ -n "$commit" ]; then
+    echo "  来源: ${REPO_ROOT} @ $(git -C "$REPO_ROOT" rev-parse --short "$commit")"
+  fi
 }
 
 if [ "$TARGET" = "all" ]; then

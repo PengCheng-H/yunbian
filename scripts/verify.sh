@@ -1339,6 +1339,18 @@ PY
   else
     fail "CI 未调用 scripts/test-install.sh（install 参数防护会失去门禁）"
   fi
+  # 远端安装脚本（curl | bash）是**首装场景唯一入口**，但它的失败模式与 install.sh
+  # 正交：无 .git、中文文件名解压、网络挂起、管道 stdin 被吃。少跑一次等于首装裸奔。
+  #
+  # 注意 grep 的匹配串要与 test-install.sh 区分开：`test-install\.sh` 会匹配到
+  # `test-install-remote.sh` 里，但反过来不会——所以这两条断言不会互相顶绿。
+  # 这正是要分开写的原因：只写一条 `test-install` 时，remote 那个即使没进 CI 也绿。
+  if [ -x "$REPO_ROOT/scripts/test-install-remote.sh" ] \
+     && grep -q 'test-install-remote\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
+    ok "CI 调用远端安装脚本回归测试"
+  else
+    fail "CI 未调用 scripts/test-install-remote.sh（curl | bash 首装链路失去门禁）"
+  fi
   if [ -x "$REPO_ROOT/scripts/test-portable.sh" ] \
      && grep -q 'test-portable\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
     ok "CI 调用单文件导出回归测试"

@@ -2,6 +2,48 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.55] - 2026-12-14
+
+- **新增 `install-remote.sh`：不用 clone 仓库，一条 `curl | bash` 装完。** 这是安装漏斗的最前端——此前 README 只教 `git clone` + `install.sh`，而市场、群聊、文章里点进来的人没有仓库，让他先 clone 再 cd 就是流失点。
+- **顺带修了一个藏在 `install.sh` 里的真 bug：无 `.git` 目录里返回 rc=1，而文件其实已经装好。**
+
+### `install-remote.sh` 做了什么
+
+`curl -fsSL .../scripts/install-remote.sh | bash` → 下载 GitHub archive 快照 → 解压 → 调快照里的 `install.sh` 落盘 → 复核 `SKILL.md` 读得回来 → 提示新开会话。
+
+参数覆盖首装的全部现实需求：`--host`（换宿主）、`--skill`（只装一个）、`--project`（装进项目）、`--ref`（锁分支或 tag）、`--repo`（fork 自测）、`--dry-run`（只看不写）。**路径映射不重写**，直接复用 `install.sh`——宿主落点表（trae 的 `.trae-cn` 探测、codex 只读 `.agents/skills`）是踩坑换来的，两处各写一份必然漂移。
+
+### 过程中踩到并修掉的四件事
+
+1. **`unzip` 解 GitHub archive 会解坏中文文件名。** macOS 自带 Info-ZIP 6.00，遇到 38 个带 UTF-8 标志位（`flags=0x800`）的条目时二次解释编码，输出 `write error (disk full?)` 并**交互式追问 y/n**——`curl | bash` 下 stdin 不是终端，它直接放弃，**rc=50 且 `skills/` 根本没解出来**；非静默模式下更糟，把追问打进输出流，看起来像脚本卡死。改为 `python3 -m zipfile`（`extractall` + 解压前 `testzip` 验 CRC）。**`unzip` 因此不再列为依赖**——依赖一个正在坏事的工具比不用它更危险。
+2. **`unzip -d <dir>` 在 dir 不存在时 rc=2 直接失败**，而首装时目标目录几乎必然不存在。python 侧显式 `makedirs`。
+3. **版本号取错了源。** 原写「先试 `skills/.repo-version`（该文件从不存在）→ 再 grep README」，而 README 里的 `repo-v` 是**举例**（`repo-v1.1.4`、`repo-v1.1.17`），grep 出来是陈旧假版本，用户会以为装到老版。改为只认 `CHANGELOG.md` 里 `^## [repo-vX.Y.Z]` 的段标题形态，**取不到就打印「未能读取」，不猜**。这与本仓库三次抽段事故同型：*取错源比取不到更糟，因为它不报错*。
+4. **中文报错里 `$VAR（` 被吞成 `${VAR（}`**，`set -u` 下 `unbound variable`，rc 从 2 变 1，真正错误信息一个字打不出来。全文件 `$VAR` 改 `${VAR}`；测试脚本里同样中招一处（`$_tags_line 行`）。这是本仓库第 9 次同型，`verify.sh` 现有的宽度不够，已记入待办。
+
+### 那个真 bug（`install.sh`）
+
+```bash
+echo "installed: ..."
+[ -n "$commit" ] && echo "  来源: ..."   # ← 就是这行
+```
+
+`a && b` 是**列表**，退出码取最后执行项。`commit` 为空时 `[ -n "" ]` 返回 1 → 列表返回 1 → 它是 `install_one` 的最后一条命令 → **函数返回 1 → `install.sh` rc=1**。
+
+`commit` 为空只发生在**源目录不是 git 仓库**时——也就是 `install-remote.sh` 解压出的临时快照，**首装 100% 命中**。而在仓库内怎么测都是绿的（`commit` 非空），所以它躲过了此前所有本地验证，是被 `install-remote.sh` 的 `|| die 1` 兜出来的：用户会看到「安装脚本执行失败」，而文件此刻其实已到位。
+
+改为 `if [ -n "$commit" ]; then ... fi`，并把同函数里另一处 `[ -f ... ] && ver=...` 一并规范（纪律：**只要 `&&` 左侧可能为假，就写成 `if`**）。
+
+### 新增测试 `test-install-remote.sh`（43 条断言，不联网）
+
+用本地造的 zip 与必然 404 的仓库名测，所以 CI 上稳定可复现。除上述四点外还钉住：参数错误一律 rc=2 且在联网前拒绝、分支优先于 tag 的顺序、每处 curl 都带 `--max-time`、子命令都 `</dev/null`（否则 `curl | bash` 时子命令会吃掉脚本）、顶层不用 `set -e`（要保留 1/2/3 三档退出码语义）、trae 的 `.trae-cn` 探测与 codex 的 `.agents/skills`。
+
+**四个变异全部做了反向验证**（换回 `unzip`、去掉超时、退回旧版本号源、去掉 `makedirs`）——每个都在预期位置报红。这一轮尤其必要：第一次写的「不许出现 `unzip`」断言用的是 `grep 'unzip '`，被自己源码注释里的 `` `unzip -d <dir>` `` 误伤，改成 `^[^#]*unzip[[:space:]]` 后才对。`test-install.sh` 也补了「无 `.git` 目录必须 rc=0」一组，注入原 bug 后如期报 `期望 0，实际 1`。
+
+### 顺带
+
+- `verify.sh` 新增一条 CI 断言：`test-install-remote.sh` 必须被 `verify.yml` 调用。匹配串刻意与 `test-install\.sh` 分开写——只写一条时，remote 那个即使没进 CI 也会绿。
+- README 1b 节把「一条命令装」提到表格首位，附 6 个常用变体与依赖说明。
+
 ## [repo-v1.1.54] - 2026-12-14
 
 - **README 补「从市场装」一节，把三条分发通路写成用户能照抄的形式。** 此前 README 只教 `git clone` + `./scripts/install.sh`，等于默认所有人都愿意 clone 仓库——而市场里的用户不会。

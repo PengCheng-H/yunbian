@@ -164,6 +164,35 @@ then echo "  ✓ .install.json 记录 host / skill / version"; pass=$((pass+1))
 else echo "  ✗ .install.json 字段不全"; fail=$((fail+1)); fi
 absent "$HOME/.claude/skills/eng-workflow/scripts/__pycache__" "未把 __pycache__ 装进副本"
 
+echo "== 无 .git 的目录里必须 rc=0（首次安装场景）=="
+# 踩过的真 bug：install_one 末尾写成 `[ -n "$commit" ] && echo ...`，
+# commit 为空时整条列表返回 1，成了函数返回值 → install.sh rc=1。
+# 而 commit 为空恰好只发生在「源目录不是 git 仓库」时，也就是 install-remote.sh
+# 解压出来的快照目录——**首装 100% 命中**，但本机在仓库内怎么测都是绿的。
+# 所以这一组必须用「拷贝出来的非 git 目录」当源，不能用 $SRC。
+# 做法：把 skills 与 scripts 拷到临时目录（不带 .git），在那里跑 install.sh。
+NOGIT="$T/nogit-repo"
+mkdir -p "$NOGIT"
+cp -R "$SRC/skills" "$SRC/scripts" "$NOGIT/" 2>/dev/null
+if [ -d "$NOGIT/.git" ]; then
+  echo "  ✗ 测试装置出错：拷贝出来的目录带 .git，测不到目标场景"; fail=$((fail+1))
+else
+  use_home home_nogit
+  bash "$NOGIT/scripts/install.sh" eng-workflow --host claude >"$T/nogit.log" 2>&1
+  chk 0 $? "非 git 源目录下 install.sh rc=0"
+  if [ -f "$HOME/.claude/skills/eng-workflow/SKILL.md" ]; then
+    echo "  ✓ 非 git 源目录下文件确实装好了（rc=0 不是靠静默跳过换来的）"; pass=$((pass+1))
+  else
+    echo "  ✗ 非 git 源目录下没装出 SKILL.md"; fail=$((fail+1))
+  fi
+  # 顺带确认：非 git 时不该打印「来源:」那行（没有 commit 可报）
+  if grep -q '来源:' "$T/nogit.log"; then
+    echo "  ✗ 无 commit 时仍打印了「来源:」行"; fail=$((fail+1))
+  else
+    echo "  ✓ 无 commit 时不打印「来源:」行"; pass=$((pass+1))
+  fi
+fi
+
 echo ""
 echo "install 测试：$pass 通过，$fail 失败"
 [ "$fail" = "0" ]
