@@ -2,6 +2,22 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.54] - 2026-12-14
+
+- **README 补「从市场装」一节，把三条分发通路写成用户能照抄的形式。** 此前 README 只教 `git clone` + `./scripts/install.sh`，等于默认所有人都愿意 clone 仓库——而市场里的用户不会。
+
+### 补了什么
+
+- 新增 1b 节「从市场装（不 clone 仓库）」，一张表覆盖三条通路：
+  - **skills.sh**：`npx skills add PengCheng-H/yunbian`。同时点明这句命令**本身就是收录来源**——skills.sh 遥测驱动，没人装就不会被索引，这是「搜不到」的真正原因（此前误以为是没提交）。
+  - **Claude 插件市场**：`/plugin marketplace add` + `/plugin install`，按 `marketplace.json` 分发，卡片显示中文展示名。
+  - **单包离线**：Releases 或 `pack-skill.sh` 出的 zip，给按「一个 skill 一张卡片」审的市场（腾讯 SkillHub 等）与企业内网。
+- 补了一条**实测踩出来的坑**：单包 zip 结构是 `code-review/SKILL.md`（自带一层同名目录），解压时不能再多套一层，否则宿主扫不到。写法固定为 `unzip xx.zip -d ~/.claude/skills/`。
+
+### 为什么放在 README 而不是另开文档
+
+分发方式属于「三分钟上手」的一部分——想装的人在第一屏找不到，后面写多细都白搭。另开 `docs/发布到各市场.md` 也许更整齐，但内容只有一张表，多开一个文件只会多一跳导航。
+
 ## [repo-v1.1.53] - 2026-12-14
 
 - **修 `repo-v1.1.52` 的 CI 双平台齐红：`test-tag-lineage.sh` 的抽段锚点被自己的新段落挤坏，并给抽取加了自检。** 这是**同一个坑的第三次发作**，而且这次是「修 bug 的动作本身制造了新 bug」。

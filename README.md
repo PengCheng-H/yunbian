@@ -101,6 +101,19 @@ skill 本体遵循 [Agent Skills 开放标准](https://agentskills.io)，装到�
 
 > **`.agents/skills` 是通用路径。** Codex、Cursor、Gemini CLI、GitHub Copilot 的官方文档都明确读它，所以 `--host agents` 装一份即可服务四家。它**不在 `--host all` 里**——`all` 已通过 `codex` 覆盖同一目录，再列一次会重复装同一路径两遍。**逐家路径、各自的坑与验证状态见 [docs/跨工具适配矩阵.md](./docs/跨工具适配矩阵.md)**。
 
+### 1b. 从市场装（不 clone 仓库）
+
+不愿意 clone 也行，三个渠道任选——**装的是同一份文件，只是分发方式不同**：
+
+| 方式 | 命令 / 操作 | 说明 |
+|---|---|---|
+| **skills.sh** | `npx skills add PengCheng-H/yunbian` | 按 skill 逐个选择安装。**这句命令本身就是收录来源**——skills.sh 是遥测驱动，有人装才会被索引 |
+| **Claude 插件市场** | `/plugin marketplace add PengCheng-H/yunbian`<br>然后 `/plugin install code-review@yunbian` | 按 `.claude-plugin/marketplace.json` 分发，卡片显示中文展示名 |
+| **单包离线** | 从 [Releases](https://github.com/PengCheng-H/yunbian/releases) 或 `./scripts/pack-skill.sh all` 取 zip，解压进对应宿主的 skills 目录 | 给按「一个 skill 一张卡片」审的市场（腾讯 SkillHub 等）和企业内网分发 |
+
+> 单包 zip 的结构是 `code-review/SKILL.md`（带一层同名目录），**解压后不能多套一层**——`code-review/code-review/SKILL.md` 宿主会找不到。
+> 所以解压到宿主 skills 目录时用 `unzip xx.zip -d ~/.claude/skills/`，别先建目录再解压进去。
+
 安装后位置（用户级）：
 - WorkBuddy：`~/.workbuddy/skills/eng-workflow/`
 - Claude Code：`~/.claude/skills/eng-workflow/`（其余宿主同理，见 `--list-hosts`）
