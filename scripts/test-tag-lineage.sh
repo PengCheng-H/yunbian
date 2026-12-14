@@ -81,25 +81,6 @@ run_sec4e() {
   )
 }
 
-# 同一段逻辑，但强制 CI=true —— 用来验证「CI 上必须跳过」这条。
-run_sec4e_ci() {
-  local repo="$1"
-  ( cd "$repo" || exit 1
-    set -uo pipefail
-    CI=true
-    REPO_ROOT="$PWD"
-    FAIL=0
-    WARN=0
-    fail() { echo "  ✗ $*"; FAIL=$((FAIL+1)); }
-    warn() { echo "  ! $*"; WARN=$((WARN+1)); }
-    ok()   { echo "  ✓ $*"; }
-    BASE_SHALLOW="$(git rev-parse --is-shallow-repository 2>/dev/null || echo unknown)"
-    # shellcheck disable=SC1090
-    . "$T/sec4e.sh"
-    echo "FAIL=$FAIL WARN=$WARN"
-  )
-}
-
 echo "== ① 干净仓库：全部 tag 在 main 上 =="
 setup_repo "$T/a"
 git tag -a repo-v1.0.0 -m "v1" >/dev/null
@@ -173,21 +154,21 @@ else
   failn=$((failn+1))
 fi
 
-echo "== ⑥ CI 环境必须跳过（本条断言在 CI 里没有成立的前提）=="
-# 真实事故：repo-v1.1.44 发布时，由 tag 触发的 CI 双平台齐红。
-# 原因不是环境坏了，而是**这条断言在 CI 里根本不该跑**：
-# tag 触发的 job 检出的是该 tag 的快照，其中 origin/main 还停在
-# 「推送 tag 那一刻」的远端状态（main 的 push 还没被这个 job 看到），
-# 于是刚打好的新 tag 相对它成了"未来提交"，被判成漂移。
-# 这条断言的正确产地是开发者的完整本地仓库，不是 CI 的单快照。
-# 若不钉住这一条，下次有人"修"掉 CI 跳过分支，发版就会再次双平台齐红。
+echo "== ⑥ detached HEAD 必须跳过（这条断言的前提在这里不成立）=="
+# 真实事故两轮：
+#   第一轮（v1.1.44）用 `$CI` 当判据，但测试脚本本身在 CI 里跑，
+#     子仓库继承了 CI=true → 全部无条件跳过 → 「该报必须报」的断言集体变红。
+#   第二轮改用 **HEAD 是否附着在分支上**：开发者仓库是 attached，
+#     CI 的一次性检出（tag / PR）是 detached——这才是真的前提差异。
 cd "$T/a"
-o="$(run_sec4e_ci "$T/a" 2>&1)"
-has "CI 环境，跳过祖先关系判断" "$o" "⑥a CI 下明确跳过"
-has "FAIL=0" "$o" "⑥b CI 下即使有游离 tag 也不产生错误"
-# 反向：非 CI 时同一仓库同一状态下必须仍然报错（证明 ⑥b 不是"永远不报"）
+git checkout -q --detach refs/tags/repo-v1.0.1 2>/dev/null || git checkout -q --detach HEAD
+o="$(run_sec4e "$T/a" 2>&1)"
+has "无本地分支（detached HEAD）" "$o" "⑥a detached HEAD 下明确跳过"
+has "FAIL=0" "$o" "⑥b detached HEAD 下即使有游离 tag 也不产生错误"
+git checkout -q main
+# 反向：回到附着状态后同一仓库必须仍然报错（证明跳过只在 detached 生效）
 o2="$(run_sec4e "$T/a" 2>&1)"
-has "FAIL=1" "$o2" "⑥c 非 CI 时同一仓库仍正确报出那 1 个漂移（跳过只在 CI 生效）"
+has "FAIL=1" "$o2" "⑥c 回到 main 分支后同一仓库仍正确报出那 1 个漂移"
 
 echo ""
 echo "tag-lineage 回归：$pass 通过，$failn 失败"

@@ -252,16 +252,19 @@ fi
 # 在假象上报警比不报更糟——人会顺着错误结论去改分支模型。CI 的 checkout
 # 默认 fetch-depth:1，故 CI 上只给一条 ok 说明，本地非浅克隆时才严格判。
 #
-# CI 上一律跳过，理由比浅克隆更硬：**这条断言在 CI 里没有成立的前提**。
-# 实测过的真实事故（本版发布时就撞上了）：
-#   ① 由 tag 触发时，job 检出的是**该 tag 的快照**，其中 origin/main 还停在
-#      「推送 tag 那一刻」的远端状态——main 的 push 还没被这个 job 看到。
-#      于是**刚打好的新 tag** 相对它成了"未来提交"，被判成漂移，双平台齐红。
-#   ② 即便检出完整历史（actions/checkout 不总是浅克隆），这个 job 里也只有
-#      **一个快照**：它无权判断「tag 有没有合回 main」，因为那需要看 main 的现在。
-# 换句话说：这条判断的正确产地是**开发者的完整本地仓库**，不是 CI 的单快照。
-# CI 上的职责是跑 test-tag-lineage.sh（在临时仓库里造出完整拓扑来验断言本身），
-# 而不是拿自己的残缺视图去判真仓库。
+# 无本地分支（detached HEAD）时必须跳过：这条判断的**前提**是「站在一个
+# 跟踪主线的分支上、能看到主线的现在」。CI 检出满足不了这个前提：
+# 实测过的真实事故（v1.1.44 发布时撞上）：
+#   ① 由 tag 触发时，job 检出该 tag 的快照（detached），其中 origin/main 还停在
+#      「推送 tag 那一刻」的状态——main 的 push 它还没看到。于是**刚打好的新 tag**
+#      相对它成了"未来提交"，被判成漂移，双平台齐红。
+#   ② 即便检出完整历史（actions/checkout 不总是浅克隆），单快照也无权判断
+#      「tag 有没有合回 main」，因为那需要看 main 的现在。
+# 判据用 **HEAD 是否附着在分支上**，而不是 `$CI` 环境变量。
+# 为什么不用 `$CI`：测试脚本在 CI 里运行时会拉起一批**临时仓库**，那里
+# `CI=true` 是继承来的，但那些仓库的拓扑是完整且可信的——用 `$CI` 跳过会让
+# 「该报的必须报」那一半断言集体假红/假绿（实测：⑥c 等 7 条齐红）。
+# 判据要跟着**判断的前提**走，不要跟着环境变量走。
 #
 # 基准取的是 **本地 main 或 origin/main 中较新的那个**，不是无脑取 origin/main。
 # 为什么：release.sh 打完 tag 之后如果还没跑 push-main.sh，本地 main 已含该 tag
@@ -270,8 +273,8 @@ fi
 # 而人正忙着发版，最可能顺手把它关掉。
 echo ""
 echo "== tag 与 main 的祖先关系 =="
-if [ "${CI:-}" = "true" ]; then
-  ok "CI 环境，跳过祖先关系判断（单快照无权判断 tag 相对 main 的位置；回归由 test-tag-lineage.sh 负责）"
+if ! git -C "$REPO_ROOT" symbolic-ref -q HEAD >/dev/null 2>&1; then
+  ok "无本地分支（detached HEAD），跳过祖先关系判断（单快照无权判断 tag 相对 main 的位置；回归由 test-tag-lineage.sh 负责）"
 elif [ "$BASE_SHALLOW" != "false" ]; then
   ok "浅克隆，跳过祖先关系判断（历史不完整时该判断不可信，见 AGENTS.md §3.5）"
 else
