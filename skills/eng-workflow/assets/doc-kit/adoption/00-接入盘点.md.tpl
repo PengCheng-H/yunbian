@@ -1,7 +1,7 @@
 # {{PROJECT_NAME}} 接入盘点
 
 > 存量项目接入的**唯一台账**。本表填完并通过校准，才算接入完成；表里出现"待定"，等于该项没做。
-> 方法论见 `eng-doc-system` 的 `references/adoption.md`（工序 A1–A5、判废四选项、反推三原则）。
+> 方法论见 `eng-workflow` 的 `references/adoption.md`（工序 A1–A5、判废四选项、反推三原则）。
 
 ## 0. 接入概况
 

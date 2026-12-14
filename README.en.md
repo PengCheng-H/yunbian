@@ -21,7 +21,7 @@ The unit of delivery is the skill directory. Copy it anywhere and it still works
 
 | Skill | Version | In one line | Fits |
 |-------|---------|-------------|------|
-| [`eng-doc-system`](./skills/eng-doc-system/) | 1.15.0 | Build a complete engineering-doc system for a software project, **plus** a human-AI delivery pipeline, a stage-to-skill registry (when to call or install another skill, including where branch topology and environment promotion belong), a visual-design contract, a version-number claiming registry, an always-on context budget, periodic cross-version audits (S10-R), dependency and performance baselines, legacy-project onboarding, skeleton version ledger, and a troubleshooting manual | Any codebase that will be maintained for more than a month |
+| [`eng-workflow`](./skills/eng-workflow/) | 2.0.0 | The **workflow constitution and router for any change to a repo** (decides which stage it belongs to, who signs off, and which gate applies; hands single-discipline work to the specialised skills below), **plus** a complete engineering-doc system, a human-AI delivery pipeline, a stage-to-skill registry (when to call or install another skill, including where branch topology and environment promotion belong), a visual-design contract, a version-number claiming registry, an always-on context budget, periodic cross-version audits (S10-R), dependency and performance baselines, legacy-project onboarding, skeleton version ledger, and a troubleshooting manual | Any codebase that will be maintained for more than a month |
 | [`release-ops`](./skills/release-ops/) | 1.1.0 | Idempotent tagging, follow-up branch push, CAS version claiming, version-range registration, rollback decision, staged rollout, change tickets — extracted from real failures in this repo, shipped as a portable script skeleton | Any repo that ships releases, or runs multiple agents in parallel |
 | [`code-review`](./skills/code-review/) | 1.1.0 | A/B/C-graded review depth, executable lead list, a fifth layer for merge semantics (each branch green does not mean the merge is green), review records, G3/G7 gate verdicts — closes the gap of "someone confirms, but nobody said how to review" | Teams with PR gates and inconsistent review standards |
 | [`parallel-work`](./skills/parallel-work/) | 1.1.0 | One branch and one git worktree per task, with a local ledger, port and local-resource isolation, tag landing checks, session handoff, and clean close — it does not replace version claiming | Repos running several tasks or AI sessions in parallel |
@@ -30,7 +30,7 @@ The unit of delivery is the skill directory. Copy it anywhere and it still works
 
 | [`ui-baseline`](./skills/ui-baseline/) | 1.0.0 | UI baselines: an enforced viewport (never `--window-size`), a `innerWidth` assertion before anything is produced, screenshots and numbers from the same page context, naming and archiving rules, multi-variant manifests, and diff triage — it produces evidence, it does not fix the UI | Whenever UI review, visual regression, or "the screenshot looks like it overflows" is involved |
 
-**How they fit together**: `eng-doc-system` owns *where information lives, in what order work runs, and when a gate blocks*. The others own *how to execute one kind of activity*. They are **referenced** from the generated `docs/WORKFLOW.md` (stages S3/S7/S6.5) rather than copied into templates — copying would create two sources of truth. `code-review` reviews a single change (including merge semantics); `doc-audit` reviews whether the document system has drifted from the repository; `eng-doc-system`'s S10-R reviews accumulated decay across versions — the three complement each other. `parallel-work` owns task workspaces; `env-promotion` owns *which edge leads to production and whether a fix must be back-ported*; if a release is involved, claim the version first via `release-ops`, then open the worktree. The order is **open space → promote → claim and tag** — reversing it leaves "what is production" with two answers. `doc-audit` and `ui-baseline` are evidence-gathering tools; they are pulled in when needed and do not occupy a pipeline stage.
+**How they fit together**: `eng-workflow` owns *where information lives, in what order work runs, and when a gate blocks*. The others own *how to execute one kind of activity*. They are **referenced** from the generated `docs/WORKFLOW.md` (stages S3/S7/S6.5) rather than copied into templates — copying would create two sources of truth. `code-review` reviews a single change (including merge semantics); `doc-audit` reviews whether the document system has drifted from the repository; `eng-workflow`'s S10-R reviews accumulated decay across versions — the three complement each other. `parallel-work` owns task workspaces; `env-promotion` owns *which edge leads to production and whether a fix must be back-ported*; if a release is involved, claim the version first via `release-ops`, then open the worktree. The order is **open space → promote → claim and tag** — reversing it leaves "what is production" with two answers. `doc-audit` and `ui-baseline` are evidence-gathering tools; they are pulled in when needed and do not occupy a pipeline stage.
 
 ## Quick start
 
@@ -38,23 +38,23 @@ Skill bodies follow the [Agent Skills open standard](https://agentskills.io), so
 
 ```bash
 # Default: WorkBuddy
-./scripts/install.sh eng-doc-system
+./scripts/install.sh eng-workflow
 
 # Other hosts (user level)
-./scripts/install.sh eng-doc-system --host claude     # Claude Code  ~/.claude/skills
-./scripts/install.sh eng-doc-system --host codex      # Codex CLI    ~/.agents/skills
-./scripts/install.sh eng-doc-system --host cursor     # Cursor
-./scripts/install.sh eng-doc-system --host gemini     # Gemini CLI
-./scripts/install.sh eng-doc-system --host copilot    # GitHub Copilot
-./scripts/install.sh eng-doc-system --host windsurf   # Windsurf
-./scripts/install.sh eng-doc-system --host trae       # Trae (auto-detects ~/.trae-cn vs ~/.trae)
+./scripts/install.sh eng-workflow --host claude     # Claude Code  ~/.claude/skills
+./scripts/install.sh eng-workflow --host codex      # Codex CLI    ~/.agents/skills
+./scripts/install.sh eng-workflow --host cursor     # Cursor
+./scripts/install.sh eng-workflow --host gemini     # Gemini CLI
+./scripts/install.sh eng-workflow --host copilot    # GitHub Copilot
+./scripts/install.sh eng-workflow --host windsurf   # Windsurf
+./scripts/install.sh eng-workflow --host trae       # Trae (auto-detects ~/.trae-cn vs ~/.trae)
 
 # One copy serving four hosts at once (Codex / Cursor / Gemini CLI / Copilot)
-./scripts/install.sh eng-doc-system --host agents
+./scripts/install.sh eng-workflow --host agents
 
 # All hosts, or a specific project
 ./scripts/install.sh all --host all
-./scripts/install.sh eng-doc-system --project /path/to/your-project
+./scripts/install.sh eng-workflow --project /path/to/your-project
 
 # Sync several local hosts after a pull (authoritative version check included)
 ./scripts/sync-local.sh                                # workbuddy + trae by default
@@ -68,7 +68,7 @@ Installed copies are static — they detach from the repo. `bash <copy>/scripts/
 Then generate the doc skeleton inside your own project:
 
 ```bash
-python3 ~/.workbuddy/skills/eng-doc-system/scripts/init_doc_system.py /path/to/your-project --name YourProject
+python3 ~/.workbuddy/skills/eng-workflow/scripts/init_doc_system.py /path/to/your-project --name YourProject
 ```
 
 `--mode lite` trims the skeleton for small tools; `--ui no` drops the whole visual-design branch for back-end/CLI/SDK projects.
@@ -95,10 +95,10 @@ Hosts that can't read a directory structure (Windsurf `.windsurfrules`, Copilot 
 ```bash
 ./scripts/portable.sh code-review                       # → portable-out/code-review.md
 ./scripts/portable.sh all --format cursor --globs "docs/**/*.md,AGENTS.md"
-./scripts/portable.sh eng-doc-system --max-chars 40000
+./scripts/portable.sh eng-workflow --max-chars 40000
 ```
 
-Honest limits: a flattened file carries the methodology only. Templates and scripts cannot be inlined — a template loses its placeholders, a script becomes dead text. Correctness over completeness: the export lists what it left out instead of pretending to be whole. Size is also a real constraint — `eng-doc-system` flattens to roughly 43k tokens, so it belongs on an on-demand-loading host, not an always-on one.
+Honest limits: a flattened file carries the methodology only. Templates and scripts cannot be inlined — a template loses its placeholders, a script becomes dead text. Correctness over completeness: the export lists what it left out instead of pretending to be whole. Size is also a real constraint — `eng-workflow` flattens to roughly 43k tokens, so it belongs on an on-demand-loading host, not an always-on one.
 
 ## Engineering properties worth knowing
 
@@ -136,7 +136,7 @@ yunbian/
 
 | I want to | Read |
 |---|---|
-| See what it generates | [`yunbian-demo`](https://github.com/PengCheng-H/yunbian-demo) — a real 70-file `docs/` tree produced by `eng-doc-system` |
+| See what it generates | [`yunbian-demo`](https://github.com/PengCheng-H/yunbian-demo) — a real 70-file `docs/` tree produced by `eng-workflow` |
 | Read the human guide | [`docs/使用指南-人.md`](./docs/使用指南-人.md) *(Chinese)* |
 | Read the AI guide | [`docs/使用指南-AI.md`](./docs/使用指南-AI.md) *(Chinese)* |
 | Add a new skill | [`docs/新增-skill-规范.md`](./docs/新增-skill-规范.md) *(Chinese)* |

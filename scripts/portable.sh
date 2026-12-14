@@ -338,7 +338,7 @@ def export_one(name):
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     if fmt == "cursor":
         # Cursor 分支：每条规则一个 .mdc，按主题拆分。
-        # 不拆的话 eng-doc-system 会产出 500+ 行的单条规则，正好踩中官方上限。
+        # 不拆的话 eng-workflow 会产出 500+ 行的单条规则，正好踩中官方上限。
         return export_cursor(name, src, body, fm, ver, title, ref_files, assets, scripts, stamp)
     if fmt == "rules":
         parts.append(f"<!-- 由 portable.sh 从 {name}@{ver} 导出的单文件规则版（{stamp}）。请勿手改。 -->")

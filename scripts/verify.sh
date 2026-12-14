@@ -134,7 +134,7 @@ for d in "$SKILLS_DIR"/*/; do
       fi
       # 变量名后紧跟全角标点会被 bash 吞进变量名（`$TAG，` → 变量 `TAG，`），
       # set -u 下报 unbound variable，**真正的错误信息打不出来**，rc 也变。
-      # 本仓库已踩五次（install.sh / test-install / eng-doc-system / release 系列）。
+      # 本仓库已踩五次（install.sh / test-install / eng-workflow / release 系列）。
       # 此前只有 test-version-claim.sh 检测**生成骨架**那一份，skills/*/scripts 下
       # 实际分发的脚本无人检查——于是 release.sh 的两处、version-claim.sh 的两处
       # 长期以"绿灯"状态存在。这里补上对全部分发脚本的检测。
@@ -167,8 +167,8 @@ for d in "$SKILLS_DIR"/*/; do
   # 而这正是本仓库反复强调的「双真源」失效模式（无报错、看起来一切正常）。
   for nav in "$REPO_ROOT/AGENTS.md" "$REPO_ROOT/README.md" "$REPO_ROOT/README.en.md"; do
     [ -f "$nav" ] || continue
-    # AGENTS.md：`当前：`eng-doc-system` 1.11.2（...）`
-    # README.md：`| [eng-doc-system](...) | 1.11.2 | ...`
+    # AGENTS.md：`当前：`eng-workflow` 1.11.2（...）`
+    # README.md：`| [eng-workflow](...) | 1.11.2 | ...`
     # 先锁定含 skill 名的行，再从中取第一个 X.Y.Z 形式的版本号。
     nav_line="$(grep -F "$name" "$nav" 2>/dev/null | grep -E '当前：|^\|' | head -1 || true)"
     [ -n "$nav_line" ] || continue
@@ -531,7 +531,7 @@ fi
 echo ""
 echo "== 版本自检脚本 =="
 SC_TMP="$(mktemp -d)"
-cp -R "$SKILLS_DIR/eng-doc-system/." "$SC_TMP/" 2>/dev/null || true
+cp -R "$SKILLS_DIR/eng-workflow/." "$SC_TMP/" 2>/dev/null || true
 rm -f "$SC_TMP/.install.json"
 set +e
 sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --quiet 2>&1)"; sc_rc=$?
@@ -541,7 +541,7 @@ if [ "$sc_rc" -eq 0 ] && [ -z "$sc_out" ]; then
 else
   fail "缺 .install.json 时未静默（rc=${sc_rc}）"
 fi
-printf '{"skill":"eng-doc-system","version":"0.0.1","commit":"0000000000000000000000000000000000000000","repo":"%s","installed_at":"x"}\n' "$REPO_ROOT" > "$SC_TMP/.install.json"
+printf '{"skill":"eng-workflow","version":"0.0.1","commit":"0000000000000000000000000000000000000000","repo":"%s","installed_at":"x"}\n' "$REPO_ROOT" > "$SC_TMP/.install.json"
 printf '0.0.1\n' > "$SC_TMP/VERSION"   # 副本自身也必须是旧版，否则不算落后
 set +e
 sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --quiet --force 2>&1)"; sc_rc=$?
@@ -575,7 +575,7 @@ else
 fi
 
 # 离线 + 无可用仓库：必须明说无法判断，退出 0
-printf '{"skill":"eng-doc-system","version":"0.0.1","repo":"/nonexistent/xyz","installed_at":"x"}\n' > "$SC_TMP/.install.json"
+printf '{"skill":"eng-workflow","version":"0.0.1","repo":"/nonexistent/xyz","installed_at":"x"}\n' > "$SC_TMP/.install.json"
 set +e
 sc_out="$(bash "$SC_TMP/scripts/skill_selfcheck.sh" --offline 2>&1)"; sc_rc=$?
 set -e
@@ -587,7 +587,7 @@ fi
 
 # 副本高于上游（本地改版未推 / 装了开发版）：不报更新，但必须说清方向，
 # 不能输出"已是最新（上游 X）"这种把上游说成旧版的措辞
-printf '{"skill":"eng-doc-system","version":"9.9.9","repo":"%s","installed_at":"x"}\n' "$REPO_ROOT" > "$SC_TMP/.install.json"
+printf '{"skill":"eng-workflow","version":"9.9.9","repo":"%s","installed_at":"x"}\n' "$REPO_ROOT" > "$SC_TMP/.install.json"
 printf '9.9.9\n' > "$SC_TMP/VERSION"
 set +e
 # 不带 --quiet：本组断言检查的是措辞，quiet 模式按设计不输出任何内容
@@ -606,8 +606,8 @@ rm -rf "$SC_TMP"
 echo ""
 echo "== 视觉资源与 --ui 裁剪 =="
 UI_TMP="$(mktemp -d)"
-INIT="$SKILLS_DIR/eng-doc-system/scripts/init_doc_system.py"
-VERIFY="$SKILLS_DIR/eng-doc-system/scripts/verify_doc_system.py"
+INIT="$SKILLS_DIR/eng-workflow/scripts/init_doc_system.py"
+VERIFY="$SKILLS_DIR/eng-workflow/scripts/verify_doc_system.py"
 
 mkdir -p "$UI_TMP/default" && python3 "$INIT" "$UI_TMP/default" --name 演示 >/dev/null 2>&1 || fail "默认 init 失败"
 for f in docs/assets/README.md docs/assets/export/miniprogram/README.md \
@@ -808,7 +808,7 @@ _vc_rc=0
   git config user.name gate
   python3 "$INIT" "$_VCTMP/work" --name 演示 >/dev/null 2>&1 || exit 1
   # 用仓库当前版本的脚本，不是 init 生成的那份（要验的是待发的改动）
-  cp "$SKILLS_DIR/eng-doc-system/assets/doc-kit/_root/scripts/version-claim.sh.tpl" scripts/version-claim.sh
+  cp "$SKILLS_DIR/eng-workflow/assets/doc-kit/_root/scripts/version-claim.sh.tpl" scripts/version-claim.sh
   chmod +x scripts/version-claim.sh
   # 这个仓库是门禁装好之后的"初始化"场景：main 上还没有任何提交，
   # 必须走 ALLOW_MAIN_COMMIT=1 这个逃生口——正是 AGENTS.md §8.3 写明的
@@ -991,7 +991,7 @@ echo ""
 echo "== --force 备份 / 引用检查 / 版本漂移 =="
 ENH_TMP="$(mktemp -d)"
 trap 'rm -rf "$ENH_TMP"' EXIT
-SKILL_PY="$SKILLS_DIR/eng-doc-system/scripts"
+SKILL_PY="$SKILLS_DIR/eng-workflow/scripts"
 MARK="USER_REAL_CONTENT_MARK"
 
 # 8a. --force 覆盖前必须留备份，且备份里能找回原内容

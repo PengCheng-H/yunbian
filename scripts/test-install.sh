@@ -38,7 +38,7 @@ has "不能全是空白" "$T/2.log" "错误信息说明是纯空白"
 bash "$SRC/scripts/install.sh" "" >"$T/3.log" 2>&1; chk 2 $? "skill 名空串"
 has "skill 名不能为空" "$T/3.log" "错误信息定位到 skill 名"
 bash "$SRC/scripts/install.sh" "  " >"$T/4.log" 2>&1; chk 2 $? "skill 名纯空白"
-bash "$SRC/scripts/install.sh" eng-doc-system --project "" >"$T/5.log" 2>&1; chk 2 $? "合法 skill + 空 project"
+bash "$SRC/scripts/install.sh" eng-workflow --project "" >"$T/5.log" 2>&1; chk 2 $? "合法 skill + 空 project"
 bash "$SRC/scripts/install.sh" a b >"$T/6.log" 2>&1; chk 2 $? "两个 skill 名"
 has "只能指定一个" "$T/6.log" "错误信息说明重复指定"
 bash "$SRC/scripts/install.sh" --bogus >"$T/7.log" 2>&1; chk 2 $? "未知参数"
@@ -50,17 +50,17 @@ has "skill 不存在: notexist" "$T/8.log" "错误文本正常输出"
 has "可用:" "$T/8.log" "列出可用 skill"
 
 echo "== 3. 正常安装仍然工作（默认宿主必须仍是 workbuddy）=="
-bash "$SRC/scripts/install.sh" eng-doc-system >"$T/9.log" 2>&1; chk 0 $? "装到用户级 rc=0"
-has "installed: eng-doc-system@" "$T/9.log" "输出安装信息"
-exists "$HOME/.workbuddy/skills/eng-doc-system/SKILL.md" "目标文件落地"
-exists "$HOME/.workbuddy/skills/eng-doc-system/.install.json" "写入 .install.json"
+bash "$SRC/scripts/install.sh" eng-workflow >"$T/9.log" 2>&1; chk 0 $? "装到用户级 rc=0"
+has "installed: eng-workflow@" "$T/9.log" "输出安装信息"
+exists "$HOME/.workbuddy/skills/eng-workflow/SKILL.md" "目标文件落地"
+exists "$HOME/.workbuddy/skills/eng-workflow/.install.json" "写入 .install.json"
 has '\[host=workbuddy\]' "$T/9.log" "未指定 --host 时默认 workbuddy"
 
 echo "== 4. --project 装到指定项目，不碰全局 =="
 use_home h4
-bash "$SRC/scripts/install.sh" eng-doc-system --project "$T/proj" >"$T/10.log" 2>&1; chk 0 $? "项目安装 rc=0"
-exists "$T/proj/.workbuddy/skills/eng-doc-system/SKILL.md" "装到项目目录"
-absent "$HOME/.workbuddy/skills/eng-doc-system" "项目安装不碰用户级"
+bash "$SRC/scripts/install.sh" eng-workflow --project "$T/proj" >"$T/10.log" 2>&1; chk 0 $? "项目安装 rc=0"
+exists "$T/proj/.workbuddy/skills/eng-workflow/SKILL.md" "装到项目目录"
+absent "$HOME/.workbuddy/skills/eng-workflow" "项目安装不碰用户级"
 
 echo "== 5. --help 不写任何目录 =="
 use_home h5
@@ -152,17 +152,17 @@ has '\[host=' "$T/h-all.log" "输出标明宿主"
 
 echo "== 10. .install.json 记录宿主，且不把 __pycache__ 装进副本 =="
 use_home h10
-bash "$SRC/scripts/install.sh" eng-doc-system --host claude >"$T/h10.log" 2>&1; chk 0 $? "装 eng-doc-system 到 claude"
-if python3 - "$HOME/.claude/skills/eng-doc-system/.install.json" <<'PY'
+bash "$SRC/scripts/install.sh" eng-workflow --host claude >"$T/h10.log" 2>&1; chk 0 $? "装 eng-workflow 到 claude"
+if python3 - "$HOME/.claude/skills/eng-workflow/.install.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 assert d.get("host") == "claude", d.get("host")
-assert d.get("skill") == "eng-doc-system"
+assert d.get("skill") == "eng-workflow"
 assert d.get("version"), "version 缺失"
 PY
 then echo "  ✓ .install.json 记录 host / skill / version"; pass=$((pass+1))
 else echo "  ✗ .install.json 字段不全"; fail=$((fail+1)); fi
-absent "$HOME/.claude/skills/eng-doc-system/scripts/__pycache__" "未把 __pycache__ 装进副本"
+absent "$HOME/.claude/skills/eng-workflow/scripts/__pycache__" "未把 __pycache__ 装进副本"
 
 echo ""
 echo "install 测试：$pass 通过，$fail 失败"

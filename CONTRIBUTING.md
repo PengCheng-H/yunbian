@@ -36,10 +36,10 @@
 # 1. 仓库自检：结构、frontmatter、模板内部链接、导航版本一致性
 ./scripts/verify.sh
 
-# 2. 若动了 eng-doc-system 的脚本/模板：跑端到端（临时目录，不碰你的项目）
+# 2. 若动了 eng-workflow 的脚本/模板：跑端到端（临时目录，不碰你的项目）
 TMP=$(mktemp -d)
-python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示
-python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
+python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示
+python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP"
 
 # 3. 脚本回归（若动了对应脚本）
 ./scripts/test-release.sh
@@ -73,6 +73,6 @@ python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
 
 ## 六、新 skill 的特别说明
 
-新 skill 与 `eng-doc-system` 必须**职责分离**：前者管"某类活动怎么做"，后者管"信息放哪 + 工序 + 门禁"。连接方式是在 `docs/WORKFLOW.md` 对应阶段**引用**新 skill，而不是把方法论复制进模板——复制即双真源，会破坏这套体系的立身之本。
+新 skill 与 `eng-workflow` 必须**职责分离**：前者管"某类活动怎么做"，后者管"信息放哪 + 工序 + 门禁"。连接方式是在 `docs/WORKFLOW.md` 对应阶段**引用**新 skill，而不是把方法论复制进模板——复制即双真源，会破坏这套体系的立身之本。
 
 候选 skill 与优先级见 [`ROADMAP.md`](./ROADMAP.md)。P3 及以下的候选在需求不明确时先停在 roadmap，不急着建目录。

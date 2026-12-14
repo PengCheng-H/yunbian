@@ -13,7 +13,7 @@
 set -uo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INIT="$SRC/skills/eng-doc-system/scripts/init_doc_system.py"
+INIT="$SRC/skills/eng-workflow/scripts/init_doc_system.py"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 

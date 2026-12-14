@@ -26,7 +26,7 @@
 
 | Skill | 版本 | 职责 |
 |-------|------|------|
-| `eng-doc-system` | 1.15.0 | 工程文档体系 + 人机协同交付流水线 + **阶段技能注册表（到哪步调哪个 skill、怎么注册安装，含环境提升线路落点）** + **任何要改仓库内容的诉求的总入口（触发面覆盖日常说法）** + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + **流程门禁 git hook（分支/版本号/登记三项硬拦）** + 故障排查手册 |
+| `eng-workflow` | 2.0.0 | **仓库任何改动的流程总纲与路由层（单专业动作让给下面对应 skill，本 skill 只管阶段/门禁/谁确认）** + 工程文档体系 + 人机协同交付流水线 + **阶段技能注册表（到哪步调哪个 skill、怎么注册安装，含环境提升线路落点）** + 视觉方案规范 + 视觉资源目录 + 版本号抢占注册表 + 常驻上下文体量围栏 + 跨版本审查机制（S10-R）与三份基线 + 存量项目接入 + 版本自检 + 骨架版本台账 + 在线站点骨架 + **流程门禁 git hook（分支/版本号/登记三项硬拦）** + 故障排查手册 |
 | `release-ops` | 1.1.0 | 幂等发版 + 补推分支 + CAS 占号 + **号段启用即须登记** + 回滚决策 + 灰度放量；被 WORKFLOW S6.5 引用 |
 | `code-review` | 1.1.0 | A/B/C 分级审查 + 四层触角 + **第 5 层合并语义（单分支全绿 ≠ 合并后全绿）** + 留痕 + G3/G7 门禁意见；被 WORKFLOW S3/S7 引用 |
 | `parallel-work` | 1.1.0 | 一任务一分支一 worktree + 本地台账 + **端口/本地资源隔离** + **tag 落点校验** + 会话交接与清理；不抢版本号，与发版占号是顺序关系 |
@@ -34,7 +34,7 @@
 | `doc-audit` | 1.0.0 | 文档体系审查：**判据 → 结构/规模扫描 → 断链三类归因 → 号段与版本治理核对 → 结论分级留痕**；只记台账不动手 |
 | `ui-baseline` | 1.0.0 | 界面基线：**强制视口 + 自证断言 + 图与数同源 + 命名归档 + manifest 合并 + dif 判读**；只出证据，不修界面 |
 
-**skill 边界**：`eng-doc-system` 管落点与工序门禁，其余五个管"某类活动怎么做"，靠 `WORKFLOW.md` 引用而非复制方法论——复制即双真源。`code-review` 审单个改动的正确性（含合并语义），`doc-audit` 审文档体系本身有没有与仓库脱钩，`eng-doc-system` 的 S10-R 审跨版本累积腐化，三者不可互相替代。`parallel-work` 管任务空间如何开与收；涉及发版时必须先按 `release-ops` 占号，再开 worktree——worktree 不隔离 `refs`，替代不了占号。 `env-promotion` 管“代码沿哪条边走到生产、要不要回灌”，不定义门禁本身；`ui-baseline` 只提供可复现的界面证据，不判修不修。四类活动按 **开空间（parallel-work）→ 提升（env-promotion）→ 占号打 tag（release-ops）** 的顺序衔接，`code-review` 在提升边上提供审查结论，`doc-audit` / `ui-baseline` 作为审查的取证手段在需要时接入。
+**skill 边界**：`eng-workflow` 管落点与工序门禁，其余五个管"某类活动怎么做"，靠 `WORKFLOW.md` 引用而非复制方法论——复制即双真源。`code-review` 审单个改动的正确性（含合并语义），`doc-audit` 审文档体系本身有没有与仓库脱钩，`eng-workflow` 的 S10-R 审跨版本累积腐化，三者不可互相替代。`parallel-work` 管任务空间如何开与收；涉及发版时必须先按 `release-ops` 占号，再开 worktree——worktree 不隔离 `refs`，替代不了占号。 `env-promotion` 管“代码沿哪条边走到生产、要不要回灌”，不定义门禁本身；`ui-baseline` 只提供可复现的界面证据，不判修不修。四类活动按 **开空间（parallel-work）→ 提升（env-promotion）→ 占号打 tag（release-ops）** 的顺序衔接，`code-review` 在提升边上提供审查结论，`doc-audit` / `ui-baseline` 作为审查的取证手段在需要时接入。
 
 ## 2. 目录结构
 
@@ -52,7 +52,7 @@ skills/<name>/
 
 1. **单一真源**：同一信息只写一处。`SKILL.md` 只放"何时用、怎么用、资源在哪"，细节放 `references/`；`references/` 不重复粘贴模板正文，模板只在 `assets/`。
 2. **模板必须可生成**：`.tpl` 里的相对链接、目录结构、`{{占位符}}` 必须能被 `init_doc_system.py` 正确落地。改模板后必须实测。
-   - 涉及 `--mode lite` 跳过的目录时，用 `{{#full}}…{{/full}}` / `{{#lite}}…{{/lite}}` 条件块给出两种表述（**须写在同一行内**，详见 `skills/eng-doc-system/references/doc-templates.md`「模板语法」）。
+   - 涉及 `--mode lite` 跳过的目录时，用 `{{#full}}…{{/full}}` / `{{#lite}}…{{/lite}}` 条件块给出两种表述（**须写在同一行内**，详见 `skills/eng-workflow/references/doc-templates.md`「模板语法」）。
    - 涉及视觉方案与 `docs/assets/` 的表述，还要用第二维 `{{#ui}}…{{/ui}}` / `{{#noui}}…{{/noui}}` 包住（项目形态，对应 `--ui`）。两维正交、可嵌套，如 `{{#ui}}{{#full}}…{{/full}}{{/ui}}`；解析是栈式的，嵌套合法。
    - 验收：full 与 lite 两种模式各跑一遍 `init` + `verify`（`--mode` 必须配对），涉界面与 `--ui no` 各一遍，full 产物须与改动前逐字节一致。别手工把 `{{#ui}}` 拆到多行——条件块必须在同一行内闭合，跨行会直接报错。
    - **索引必须真的链到子文件**：目录 `README.md` 里列文件时用 `[名称](./文件.md)`，不要只写行内代码 `` `文件.md` ``。行内代码在在线站点里不可点击，且会让该文件成为孤儿（`verify` 新增的孤儿检测会报）。
@@ -162,7 +162,7 @@ git fsck --connectivity-only            # 无 missing 即可（dangling 属正�
 
 `--unshallow` 在别的会话同时读写该仓库时会报 `shallow file has changed since we read it`——那是并发写冲突，不是网络问题，等对方结束再重试。
 
-**更根本的事：先查清是谁在把仓库变成浅克隆。** 本仓库实测的真凶是 `skills/eng-doc-system/scripts/skill_selfcheck.sh`——它为了比对上游版本，对**来源仓库自己**执行 `git fetch --depth 1`。于是 `verify.sh` 每跑一次，仓库就从 46 个提交掉回 1 个，而 `verify.sh` 自己 rc=0、0 错 0 警。**一个只读的版本比对，无权改写别人的历史视图**。该脚本已改为：本地 `origin/<branch>` 有值就直接用、不联网；确需更新时用**不带 `--depth`** 的定向 fetch。所以现在的正确顺序是：先 `--unshallow` 修好，再确认 `verify.sh` 跑完仍是 `false`——若又变回 `true`，说明还有别的地方在偷偷 `--depth`。
+**更根本的事：先查清是谁在把仓库变成浅克隆。** 本仓库实测的真凶是 `skills/eng-workflow/scripts/skill_selfcheck.sh`——它为了比对上游版本，对**来源仓库自己**执行 `git fetch --depth 1`。于是 `verify.sh` 每跑一次，仓库就从 46 个提交掉回 1 个，而 `verify.sh` 自己 rc=0、0 错 0 警。**一个只读的版本比对，无权改写别人的历史视图**。该脚本已改为：本地 `origin/<branch>` 有值就直接用、不联网；确需更新时用**不带 `--depth`** 的定向 fetch。所以现在的正确顺序是：先 `--unshallow` 修好，再确认 `verify.sh` 跑完仍是 `false`——若又变回 `true`，说明还有别的地方在偷偷 `--depth`。
 
 ## 3.6 Skill 加载规则（先调用再执行）
 
@@ -183,7 +183,7 @@ git fsck --connectivity-only            # 无 missing 即可（dangling 属正�
 
 ### 3.7 装了骨架的项目：流程是有执行力的
 
-`eng-doc-system` 1.15.0 起，生成的项目带三个脚本装进 `.git/hooks/`：`pre-commit` 拦「在 main 上提交」和「提交信息没有 `vX.Y.Z`」，`pre-push` 拦「推送未登记的 tag」。所以在那类项目里，**直接 `git commit` 到 main 会被拒绝**——这是设计如此，不是环境坏了。提交请用 `./scripts/commit.sh -m "…（vX.Y.Z）"`，原因见该 skill 的 `AGENTS.md` §8.3（简版：pre-commit 时 git 还没写 `COMMIT_EDITMSG`，有些 git 根本不把消息传给 hook，直接 `git commit` 会让版本号检查读不到消息而失效）。
+`eng-workflow` 1.15.0（当时名为 `eng-doc-system`）起，生成的项目带三个脚本装进 `.git/hooks/`：`pre-commit` 拦「在 main 上提交」和「提交信息没有 `vX.Y.Z`」，`pre-push` 拦「推送未登记的 tag」。所以在那类项目里，**直接 `git commit` 到 main 会被拒绝**——这是设计如此，不是环境坏了。提交请用 `./scripts/commit.sh -m "…（vX.Y.Z）"`，原因见该 skill 的 `AGENTS.md` §8.3（简版：pre-commit 时 git 还没写 `COMMIT_EDITMSG`，有些 git 根本不把消息传给 hook，直接 `git commit` 会让版本号检查读不到消息而失效）。
 
 **本仓库自己目前没有装这个 hook**（它是骨架产物，不是仓库自带脚本）。要不要给芸编仓库也装，是需要单独决定的事——装了之后本仓库所有提交都得带版本号、且不能直提 main。
 
@@ -191,17 +191,17 @@ git fsck --connectivity-only            # 无 missing 即可（dangling 属正�
 
 ```bash
 # 安装/更新本仓库 skill 到用户级（顺带写 .install.json 记录来源）
-./scripts/install.sh eng-doc-system
+./scripts/install.sh eng-workflow
 
 # 副本是否落后于本仓库（退出码 10 = 有更新）
-bash skills/eng-doc-system/scripts/skill_selfcheck.sh
+bash skills/eng-workflow/scripts/skill_selfcheck.sh
 
 # skill 包自检（结构 + frontmatter + README 引用 + 市场资产）
 ./scripts/verify.sh
 
 # 单 skill 打 zip（体检 SKILL/README/LICENSE/VERSION + 版本号交叉校验）
 ./scripts/pack-skill.sh code-review
-./scripts/pack-skill.sh eng-doc-system --dry-run   # 只体检不打包
+./scripts/pack-skill.sh eng-workflow --dry-run   # 只体检不打包
 ./scripts/test-pack-skill.sh                       # 打包回归（形态/必需文件/拦截）
 
 # 打 tag + 推送（幂等；消息自动取自 CHANGELOG 对应条目，条目首句以冒号结尾时会拼上其子项）
@@ -222,8 +222,8 @@ python3 scripts/verify-changelog.py
 
 # 端到端验证某个 skill 的初始化产物（在临时目录，不污染仓库）
 TMP=$(mktemp -d)
-python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示
-python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
+python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示
+python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP"
 rm -rf "$TMP"
 ```
 
@@ -313,9 +313,9 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 想贡献 / 提 Issue | `CONTRIBUTING.md` + `.github/ISSUE_TEMPLATE/` + `.github/PULL_REQUEST_TEMPLATE.md` |
 | 下一步做什么 / 候选 skill | `ROADMAP.md`（P0–P3 优先级，欢迎投票认领） |
 | 报告漏洞 | `SECURITY.md`（走私有渠道，不开公开 Issue） |
-| 单个 skill 的方法论 | `skills/eng-doc-system/SKILL.md` |
-| 工序流水线方法论 | `skills/eng-doc-system/references/pipeline.md` |
-| verify 红灯怎么查 | `skills/eng-doc-system/references/troubleshooting.md` |
+| 单个 skill 的方法论 | `skills/eng-workflow/SKILL.md` |
+| 工序流水线方法论 | `skills/eng-workflow/references/pipeline.md` |
+| verify 红灯怎么查 | `skills/eng-workflow/references/troubleshooting.md` |
 | 某个 `repo-v*` 对应哪个 skill 版本 | 根目录 `CHANGELOG.md`（按 tag 倒序，每条标注版本变化） |
 
 ## 8. 常见反例（改前对照）

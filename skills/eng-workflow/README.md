@@ -1,4 +1,4 @@
-# eng-doc-system
+# eng-workflow
 
 给软件项目建立**工程文档体系 + 人机协同交付流水线**的 skill。同时是**任何要改动仓库内容的诉求的总入口**——这是它与其他六个 skill 最不一样的地方。
 
@@ -58,10 +58,10 @@
 
 ```bash
 # 装到用户级
-./scripts/install.sh eng-doc-system --host workbuddy
+./scripts/install.sh eng-workflow --host workbuddy
 
 # 在目标项目里初始化（full = 完整体系，lite = 精简）
-python3 ~/.workbuddy/skills/eng-doc-system/scripts/init_doc_system.py /path/to/project --name 你的项目名
+python3 ~/.workbuddy/skills/eng-workflow/scripts/init_doc_system.py /path/to/project --name 你的项目名
 ```
 
 生成后 `docs/` 里是**待填标记**而非空文件——每处标记都有归属，填不填、谁来填写清楚。

@@ -129,7 +129,7 @@ UI_NOTE = (
 LITE_NOTE = (
     "> **lite 模式**：本体系未生成 `config/`、`help/`、`audit/`、`architecture/adr/`、"
     "`cicd/04-发布记录.md`、`design/05-视觉方案.md`，文中相关条目已改写为 lite 下可执行的落点。"
-    "需要时改用完整模式重跑，或从 `eng-doc-system` 模板单独补齐。\n"
+    "需要时改用完整模式重跑，或从 `eng-workflow` 模板单独补齐。\n"
 )
 
 # 模板条件块：{{#full}}…{{/full}} / {{#lite}}…{{/lite}} / {{#ui}}…{{/ui}} / {{#noui}}…{{/noui}}
@@ -302,7 +302,12 @@ def install_git_hooks(target: Path, installed: list[str], skipped: list[str]) ->
     - 只写两个薄壳（`exec bash <root>/scripts/githook-gate.sh <stage>`），
       规则集中在 `scripts/githook-gate.sh` 一处，升级骨架时跟着升。
     """
-    mark = "# managed-by: install-hooks.sh (eng-doc-system)"
+    # 标记里的 skill 名改过一次（eng-doc-system → eng-workflow，repo-v1.1.48）。
+    # 判定「是不是本工具装的」时必须**同时认新旧两种**：只认新名的话，老项目里
+    # 由旧版写下的 hook 会被当成「别人的 hook」而备份一份——不丢东西，但会让人
+    # 以为撞车了；只认旧名则新项目反而不认。写入一律用新名。
+    mark = "# managed-by: install-hooks.sh (eng-workflow)"
+    legacy_marks = ("# managed-by: install-hooks.sh (eng-doc-system)",)
     gate = target / "scripts" / "githook-gate.sh"
     if not gate.is_file():
         skipped.append(".git/hooks/pre-commit（缺少 scripts/githook-gate.sh）")
@@ -327,7 +332,7 @@ def install_git_hooks(target: Path, installed: list[str], skipped: list[str]) ->
         dst = hooks_dir / stage
         if dst.exists():
             body = dst.read_text(encoding="utf-8", errors="replace")
-            if mark not in body:
+            if not any(m in body for m in (mark,) + legacy_marks):
                 bak = dst.with_name(f"{stage}.bak.{stamp}")
                 shutil.copy2(dst, bak)
                 print(f"  ! .git/hooks/{stage} 已存在且非本工具安装，已备份到 {bak.name}",
@@ -777,11 +782,11 @@ def write_manifest(target: Path, name: str, mode: str, created: list[str], kept:
     }
 
     if old is None:
-        manifest = {"skill": "eng-doc-system", "project": name, "version": cur,
+        manifest = {"skill": "eng-workflow", "project": name, "version": cur,
                     "mode": mode, "ui": ui, "generated_at": now, "history": [entry]}
     else:
         manifest = dict(old)
-        manifest["skill"] = "eng-doc-system"
+        manifest["skill"] = "eng-workflow"
         manifest.setdefault("project", name)
         # mode / ui 是「项目当前形态」而非「本次调用参数」：只要调用方显式给了，
         # 就该更新。此前只在 --force 时更新，导致 `--ui no` 重跑后顶层 ui 仍是 true，
@@ -871,9 +876,15 @@ def main() -> int:
 
     # skill 自身所在的仓库：往里生成等于把模板塞进自己的源码树（实测踩过一次，
     # 一次测试因空变量把 16 个文件写进了本仓库根目录）。
-    if (target / "skills" / "eng-doc-system" / "SKILL.md").is_file():
+    # 新旧目录名都认：改名（eng-doc-system → eng-workflow）后，别人手里可能还留着
+    # 旧克隆或旧 worktree，只认新名会让这道防呆在那份仓库上失效——而它存在的
+    # 理由恰恰是「一次实测把 16 个文件写进了本仓库根目录」，失效代价很高。
+    _self_names = ("eng-workflow", "eng-doc-system")
+    _self_hit = next((n for n in _self_names
+                      if (target / "skills" / n / "SKILL.md").is_file()), None)
+    if _self_hit:
         print(
-            f"ERROR: 目标是 eng-doc-system skill 自身的仓库：{target}\n"
+            f"ERROR: 目标是本 skill（{_self_hit}）自身的仓库：{target}\n"
             "       这里已经是模板源头，不应再生成骨架。请指定别的项目目录。",
             file=sys.stderr,
         )

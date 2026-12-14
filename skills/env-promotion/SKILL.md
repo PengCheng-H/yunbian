@@ -16,7 +16,7 @@ metadata:
 
 理论底座：分层的分支拓扑（GitFlow / trunk-based 是其两个极端）、**单向提升与显式回灌**、环境即准入约束（代码能进某个环境，必须是它先满足该环境的门禁）。
 
-**边界先行**：任务分支怎么开、worktree 怎么隔离，归 `parallel-work`；版本号怎么抢、tag 怎么打、发了怎么回滚，归 `release-ops`；工序门禁与人工确认话术归 `eng-doc-system`。本 skill 只回答**分支与环境之间怎么走、走之前要什么、走完要不要回灌**。
+**边界先行**：任务分支怎么开、worktree 怎么隔离，归 `parallel-work`；版本号怎么抢、tag 怎么打、发了怎么回滚，归 `release-ops`；工序门禁与人工确认话术归 `eng-workflow`。本 skill 只回答**分支与环境之间怎么走、走之前要什么、走完要不要回灌**。
 
 ## When to Use
 
@@ -108,6 +108,6 @@ metadata:
 
 **能做**：线路选型、分支职责与生命周期定义、提升准入判据、回灌规则、合规检查脚本、提升留痕。
 
-**不能做**：替你执行 merge / push / 改分支保护（仓库配置属人工动作）；抢版本号或打 tag（归 `release-ops`）；定义工序门禁与确认话术（归 `eng-doc-system`）；开任务分支与 worktree（归 `parallel-work`）。
+**不能做**：替你执行 merge / push / 改分支保护（仓库配置属人工动作）；抢版本号或打 tag（归 `release-ops`）；定义工序门禁与确认话术（归 `eng-workflow`）；开任务分支与 worktree（归 `parallel-work`）。
 
 > 脚本是可移植骨架：分支名用参数传入，不假设 `develop` / `main` 这类固定命名；线路本身必须按项目实际改写，不要照抄示例。

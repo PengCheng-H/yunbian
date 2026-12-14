@@ -15,7 +15,11 @@ case "$HOOKS_DIR" in
   *) HOOKS_DIR="$(pwd)/${HOOKS_DIR}" ;;
 esac
 SRC="$(cd "$(dirname "$0")" && pwd)/githook-gate.sh"
-MARK="# managed-by: install-hooks.sh (eng-doc-system)"
+MARK="# managed-by: install-hooks.sh (eng-workflow)"
+# skill 改过名（eng-doc-system → eng-workflow，repo-v1.1.48）。判定"这个 hook 是不是
+# 我们装的"必须同时认新旧两个标记：只认新的话，老项目重跑 install-hooks 会把自家
+# hook 当成别人的备份一份，看着像撞车；写入一律用新 MARK。
+LEGACY_MARK="# managed-by: install-hooks.sh (eng-doc-system)"
 HOOKS="pre-commit pre-push"
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
@@ -38,7 +42,12 @@ case "${1:-}" in
   *) echo "✗ 未知参数：$1（支持 --check / --remove）" >&2; exit 2 ;;
 esac
 
-is_ours() { [ -f "$1" ] && grep -qF "$MARK" "$1" 2>/dev/null; }
+is_ours() {
+  [ -f "$1" ] || return 1
+  grep -qF "$MARK" "$1" 2>/dev/null && return 0
+  grep -qF "$LEGACY_MARK" "$1" 2>/dev/null && return 0
+  return 1
+}
 
 rc=0
 for h in $HOOKS; do

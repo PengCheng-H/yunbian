@@ -14,7 +14,7 @@ metadata:
 
 理论底座：`git worktree` 的隔离边界、短生命周期分支、显式路径提交、任务状态可恢复。
 
-**边界先行**：本 skill 只管“任务怎么各占一个空间、怎么收口”。版本号抢占归 `release-ops` 的 `version-claim.sh`；工序门禁与人工确认归 `eng-doc-system`。worktree 不隔离 `refs`，因此**本 skill 不替代占号**。
+**边界先行**：本 skill 只管“任务怎么各占一个空间、怎么收口”。版本号抢占归 `release-ops` 的 `version-claim.sh`；工序门禁与人工确认归 `eng-workflow`。worktree 不隔离 `refs`，因此**本 skill 不替代占号**。
 
 ## When to Use
 
@@ -23,7 +23,7 @@ metadata:
 - 需要把任务、分支、worktree 路径、PR 对上号，或接手中断的会话。
 - 会话结束前要留交接信息，让下一个会话知道在哪个目录继续。
 
-不适用：单人单任务顺序小改；单纯发版抢号（走 `release-ops`）；定义工序门禁（走 `eng-doc-system`）。
+不适用：单人单任务顺序小改；单纯发版抢号（走 `release-ops`）；定义工序门禁（走 `eng-workflow`）。
 
 ## Core Principles
 
@@ -129,6 +129,6 @@ git add <自己的路径> && git commit -m "..."
 
 **能做**：任务分支与 worktree 的创建/发现/状态/清理；会话交接；并行冲突的预防规则。
 
-**不能做**：抢版本号或打 tag（归 `release-ops`）；定义工序门禁与人工确认（归 `eng-doc-system`）；自动合并或 force push；替你处理未提交改动。
+**不能做**：抢版本号或打 tag（归 `release-ops`）；定义工序门禁与人工确认（归 `eng-workflow`）；自动合并或 force push；替你处理未提交改动。
 
 > 脚本是可移植骨架：分支前缀、目录位置可用 `--prefix` / `--dir` 调整；台账存在 `.git/parallel-work/`，仅本地，不跨机器同步。

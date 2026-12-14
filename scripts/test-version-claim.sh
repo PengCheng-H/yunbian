@@ -40,8 +40,8 @@ command -v git >/dev/null 2>&1 || { echo "error: 需要 git" >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "error: 需要 python3" >&2; exit 2; }
 
 SKILLS_DIR="$REPO_ROOT/skills"
-INIT="$SKILLS_DIR/eng-doc-system/scripts/init_doc_system.py"
-KIT="$SKILLS_DIR/eng-doc-system/assets/doc-kit"
+INIT="$SKILLS_DIR/eng-workflow/scripts/init_doc_system.py"
+KIT="$SKILLS_DIR/eng-workflow/assets/doc-kit"
 VC_SRC="$KIT/_root/scripts/version-claim.sh.tpl"
 
 for f in "$INIT" "$VC_SRC" "$KIT/versions/registry.md.tpl"; do

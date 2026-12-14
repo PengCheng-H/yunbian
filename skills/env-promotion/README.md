@@ -41,7 +41,7 @@ npx skills add PengCheng-H/yunbian
 
 **能做**：分支拓扑设计、提升准入、回灌规则、GitFlow ↔ trunk-based 迁移判据。
 
-**不能做**：任务空间怎么隔（归 `parallel-work`）、版本号怎么抢 / tag 怎么打 / 回滚怎么做（归 `release-ops`）、工序门禁与确认话术（归 `eng-doc-system`）。
+**不能做**：任务空间怎么隔（归 `parallel-work`）、版本号怎么抢 / tag 怎么打 / 回滚怎么做（归 `release-ops`）、工序门禁与确认话术（归 `eng-workflow`）。
 
 > 一句话分工：本 skill 只回答**分支与环境之间怎么走、走之前要什么、走完要不要回灌**。
 

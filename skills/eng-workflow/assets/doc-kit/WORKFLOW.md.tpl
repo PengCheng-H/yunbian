@@ -212,7 +212,7 @@ flowchart TD
 - **动作**：
   - **先判是否触发周期审查**：{{#full}}查 [`audit/01-审查台账.md`](./audit/01-审查台账.md) 的「当前累积量」{{/full}}{{#lite}}查 `audit/01-审查台账.md` 的「当前累积量」（lite 模式未生成 `audit/`，需要时自建该目录并复制模板）{{/lite}}——**四类信号 OR，任一命中则本次 S10 升级为 S10-R**（见下方）。没命中才走常规复盘。
   - **任务闭环**：在 [`blockers.md`](./blockers.md) 更新状态（待处理/进行中/已解决/暂缓）；从 [`note.md`](./note.md) 删除已交付条目；未决项与暂缓项回流为下一轮 S0 输入。
-  - **经验回流**（流程自我改进）：{{#full}}把本轮踩坑写回三处——`AGENTS.md`"常见反例对照"、`docs/audit/00-审查基线.md` 的维度/触角、`eng-doc-system` skill 模板（若是通用问题）{{/full}}{{#lite}}把本轮踩坑写回两处——`AGENTS.md`"常见反例对照"、`eng-doc-system` skill 模板（若是通用问题）{{/lite}}；下次会话同类问题不再重复犯错。
+  - **经验回流**（流程自我改进）：{{#full}}把本轮踩坑写回三处——`AGENTS.md`"常见反例对照"、`docs/audit/00-审查基线.md` 的维度/触角、`eng-workflow` skill 模板（若是通用问题）{{/full}}{{#lite}}把本轮踩坑写回两处——`AGENTS.md`"常见反例对照"、`eng-workflow` skill 模板（若是通用问题）{{/lite}}；下次会话同类问题不再重复犯错。
 - **产物**：更新的 `blockers.md` + 清理后的 `note.md` + 沉淀的经验条目{{#full}}（触发时另加 `audit/` 审查报告与台账更新）{{/full}}。
 - **放行**：流水线双闭环——任务闭环（未决回流 S0）+ 经验闭环（教训回写规范）；下次会话从 S0 重新进入。
 
@@ -303,7 +303,7 @@ flowchart TD
 | S5 计划：定义或变更分支拓扑 / 多环境提升线路 | `env-promotion` | 开发→测试→预发→生产的分支提升线路、每条边的准入、hotfix 回灌 | `suggest` | `./scripts/install.sh env-promotion --project <本项目路径> --host agents` |
 | S6.5 提交发版 | `release-ops` | 远端占号、幂等 tag、补推分支、回滚决策 | `auto` | `./scripts/install.sh release-ops --host <宿主>` |
 | S7 测试验收 / PR 审查 | `code-review` | A/B/C 分级审查、四层触角、审查留痕 | `auto` | 同上 |
-| S10-R 周期审查 | `eng-doc-system`（本 skill） | 跨版本审查判据与台账 | `auto` | 已随本文档体系加载，无需另装 |
+| S10-R 周期审查 | `eng-workflow`（本 skill） | 跨版本审查判据与台账 | `auto` | 已随本文档体系加载，无需另装 |
 
 **模式定义**：
 

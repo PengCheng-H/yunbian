@@ -15,7 +15,7 @@
 - 需要把任务、分支、worktree 路径、PR 对上号，或接手中断的会话
 - 会话结束前要留交接信息，让下一个会话知道在哪个目录继续
 
-**不适用**：单人单任务顺序小改；单纯发版抢号（走 `release-ops`）；定义工序门禁（走 `eng-doc-system`）。
+**不适用**：单人单任务顺序小改；单纯发版抢号（走 `release-ops`）；定义工序门禁（走 `eng-workflow`）。
 
 ## 给什么
 
@@ -42,7 +42,7 @@ cd ../myproject-task-b     # 任务 B 的独立空间
 
 **能做**：任务空间开辟与收口、worktree 管理、本地资源隔离、会话交接台账。
 
-**不能做**：版本号抢占（归 `release-ops` 的 `version-claim.sh`）、工序门禁与人工确认（归 `eng-doc-system`）。
+**不能做**：版本号抢占（归 `release-ops` 的 `version-claim.sh`）、工序门禁与人工确认（归 `eng-workflow`）。
 
 ## 许可
 

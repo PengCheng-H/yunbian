@@ -93,7 +93,7 @@ git log --oneline develop..main
 
 ## 七、事故记录的联动
 
-每次 hotfix 都应有事故记录（落点由 `eng-doc-system` 约定，常见 `docs/audit/`）。回灌完成后，在事故记录里补：
+每次 hotfix 都应有事故记录（落点由 `eng-workflow` 约定，常见 `docs/audit/`）。回灌完成后，在事故记录里补：
 
 - 回灌目标分支与提交 SHA
 - 回灌是否与测试分支冲突及解法

@@ -119,8 +119,8 @@ jobs:
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
 
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目
-          python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP"
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示项目
+          python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP"
 
       # full × ui=no 是唯一没被其他步骤覆盖的组合：纯后端 / CLI 项目用 full
       # 保留 audit / config 等治理文档，同时 --ui no 裁掉整套视觉产物。
@@ -131,7 +131,7 @@ jobs:
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
 
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode full --ui no
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode full --ui no
 
           # full 的治理文档必须还在
           for f in docs/audit/00-审查基线.md docs/audit/01-审查台账.md \
@@ -144,7 +144,7 @@ jobs:
             test ! -e "$TMP/$f" || { echo "✗ --ui no 仍生成视觉产物 $f"; exit 1; }
           done
 
-          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" --mode full 2>&1 || true)"
+          OUT="$(python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP" --mode full 2>&1 || true)"
           printf '%s' "$OUT" | grep -q '✗' && { echo "✗ full×ui=no 验收有错误"; echo "$OUT"; exit 1; }
           # 只看「警告」区段：正文里本来就有一句
           # 「涉界面: 否（台账 ui=false，不校验视觉规范与资源目录）」，
@@ -161,8 +161,8 @@ jobs:
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
 
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode lite
-          python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" --mode lite
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示项目 --mode lite
+          python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP" --mode lite
 
       # 周期审查（S10-R）是唯一能发现「累积型腐化」的一层：单版本门禁永远看不出
       # 「同类 bug 换位置又出现 / 测试全绿但断言不住 / 依赖落后两个大版本 / 每版慢 3%」。
@@ -178,8 +178,8 @@ jobs:
           TMP2="$(mktemp -d)"
           trap 'rm -rf "$TMP" "$TMP2"' EXIT
 
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name demo >/dev/null
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP2" --name demo >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name demo >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP2" --name demo >/dev/null
 
           # 用纯 ASCII 标记：中文在部分环境里会被 grep 当成二进制/编码问题，
           # 断言本身就不该依赖 locale（实测踩过一次，trace 里全是乱码）。
@@ -188,7 +188,7 @@ jobs:
             echo "$MARK $f" > "$TMP/$f"
           done
 
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name demo --force >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name demo --force >/dev/null
 
           # ① 前提：真实内容必须已被覆盖（否则这条测试什么也没测到）
           left=$(grep -rl "$MARK" "$TMP" 2>/dev/null | grep -v doc-system-backup | wc -l | tr -d ' ' || true)
@@ -216,7 +216,7 @@ jobs:
           set -euo pipefail
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          S="$(pwd)/skills/eng-doc-system/scripts"
+          S="$(pwd)/skills/eng-workflow/scripts"
           # init 要求目标目录已存在，不会替你造路径
           mkdir -p "$TMP/a" "$TMP/b"
 
@@ -261,7 +261,7 @@ jobs:
           set -euo pipefail
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
 
           for f in \
             docs/audit/README.md \
@@ -293,7 +293,7 @@ jobs:
           # 反向验证：把表头列名改坏后必须被抓到。否则上面的 grep 只是"字符串在不在"，
           # 结构坏了照样通过——那等于没有检查。
           sed -i.bak 's/| 审查日期 | 版本范围 | 提交范围（from..to） |/| A | B | C |/' "$AL"
-          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" 2>&1 || true)"
+          OUT="$(python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP" 2>&1 || true)"
           printf '%s' "$OUT" | grep -q '找不到「审查历史」表' \
             || { echo "✗ 表头被改坏却未被检出（检查形同虚设）"; echo "$OUT"; exit 1; }
           echo "锚点表结构校验有效（改坏表头能抓到）"
@@ -302,9 +302,9 @@ jobs:
           # 而不是静默跳过。
           TMP2="$(mktemp -d)"
           trap 'rm -rf "$TMP" "$TMP2"' EXIT
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP2" --name 演示项目 --mode lite >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP2" --name 演示项目 --mode lite >/dev/null
           test ! -e "$TMP2/docs/audit" || { echo "✗ lite 不应生成 audit/"; exit 1; }
-          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP2" --mode lite 2>&1 || true)"
+          OUT="$(python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP2" --mode lite 2>&1 || true)"
           printf '%s' "$OUT" | grep -q '累积型腐化' \
             || { echo "✗ lite 未提示审查体系缺失"; echo "$OUT"; exit 1; }
           echo "lite 正确跳过 audit/ 且给出提示"
@@ -316,7 +316,7 @@ jobs:
           # 空目录 git 不跟踪 → 每个子目录都必须有 README.md 占位，否则目录等于不存在。
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
 
           for f in \
             docs/assets/README.md \
@@ -369,7 +369,7 @@ jobs:
           # lite 必须跳过重资产、保留编码必需品
           TMP2="$(mktemp -d)"
           trap 'rm -rf "$TMP" "$TMP2"' EXIT
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP2" --name 演示项目 --mode lite >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP2" --name 演示项目 --mode lite >/dev/null
           for f in docs/assets/export/README.md docs/assets/icons/README.md docs/assets/fonts/README.md; do
             test -f "$TMP2/$f" || { echo "✗ lite 少了编码必需的 $f"; exit 1; }
           done
@@ -378,7 +378,7 @@ jobs:
           done
           echo "lite 资源目录取舍正确"
 
-          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP2" --mode lite 2>&1 || true)"
+          OUT="$(python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP2" --mode lite 2>&1 || true)"
           printf '%s' "$OUT" | grep -q '断链' && { echo "✗ lite 出现断链"; echo "$OUT"; exit 1; }
           echo "lite 无断链"
 
@@ -387,7 +387,7 @@ jobs:
           TMP3="$(mktemp -d)"
           trap 'rm -rf "$TMP" "$TMP2" "$TMP3"' EXIT
           mkdir -p "$TMP3"
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP3" --name 演示项目 --ui no >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP3" --name 演示项目 --ui no >/dev/null
           for f in docs/assets docs/versions/assets docs/design/05-视觉方案.md; do
             test ! -e "$TMP3/$f" || { echo "✗ --ui no 仍生成 $f"; exit 1; }
           done
@@ -396,7 +396,7 @@ jobs:
             || { echo "✗ --ui no 误删了 design 下其他文档"; exit 1; }
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["ui"] is False, d' \
             "$TMP3/docs/.doc-system.json"
-          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP3" 2>&1 || true)"
+          OUT="$(python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP3" 2>&1 || true)"
           if printf '%s' "$OUT" | grep -qE 'assets|视觉方案'; then
             echo "✗ --ui no 项目仍被提醒视觉规范"; echo "$OUT"; exit 1
           fi
@@ -409,9 +409,9 @@ jobs:
           set -euo pipefail
           TMP="$(mktemp -d)"; TMP2="$(mktemp -d)"
           trap 'rm -rf "$TMP" "$TMP2"' EXIT
-          VER="$(tr -d '[:space:]' < skills/eng-doc-system/VERSION)"
+          VER="$(tr -d '[:space:]' < skills/eng-workflow/VERSION)"
 
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
           python3 - "$TMP/docs/.doc-system.json" "$VER" <<'PY'
           import json, sys
           m = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -420,7 +420,7 @@ jobs:
           print("台账首次生成记录正确")
           PY
 
-          python3 skills/eng-doc-system/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
+          python3 skills/eng-workflow/scripts/init_doc_system.py "$TMP" --name 演示项目 >/dev/null
           python3 - "$TMP/docs/.doc-system.json" "$VER" <<'PY'
           import json, sys
           m = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -430,13 +430,13 @@ jobs:
           print("台账增量记录正确")
           PY
 
-          python3 - "$PWD/skills/eng-doc-system/VERSION" "$TMP/docs/.doc-system.json" <<'PY'
+          python3 - "$PWD/skills/eng-workflow/VERSION" "$TMP/docs/.doc-system.json" <<'PY'
           import json, sys
           p = sys.argv[1]
           m = json.load(open(sys.argv[2], encoding="utf-8")); m["version"] = "0.0.1"
           json.dump(m, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
           PY
-          OUT="$(python3 skills/eng-doc-system/scripts/verify_doc_system.py "$TMP" 2>&1 || true)"
+          OUT="$(python3 skills/eng-workflow/scripts/verify_doc_system.py "$TMP" 2>&1 || true)"
           printf '%s' "$OUT" | grep -q '骨架由 skill 0.0.1 生成' \
             || { echo "✗ 旧骨架未被识别"; echo "$OUT"; exit 1; }
           echo "旧骨架版本识别正确"
@@ -444,7 +444,7 @@ jobs:
       - name: init 危险路径防护
         run: |
           set -euo pipefail
-          S=skills/eng-doc-system/scripts/init_doc_system.py
+          S=skills/eng-workflow/scripts/init_doc_system.py
           check() {
             if python3 "$S" "$@" >/dev/null 2>&1; then
               echo "✗ 危险路径未被拒绝: $*"; exit 1
