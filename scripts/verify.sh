@@ -47,7 +47,11 @@ for d in "$SKILLS_DIR"/*/; do
   echo "== $name =="
 
   # 1. 必需文件
-  for f in SKILL.md VERSION CHANGELOG.md; do
+  #    README.md 与 LICENSE 自 repo-v1.1.47 起是必需项，理由都来自「发布到市场」：
+  #    README 是市场卡片正文的唯一来源，缺了用户点进去看到一片空白；
+  #    LICENSE 是随包上传的授权凭证，缺了审核会打回、或者产生授权歧义
+  #    （仓库根有 LICENSE 不等于分发包里有——zip 只打 skill 目录）。
+  for f in SKILL.md README.md VERSION CHANGELOG.md LICENSE; do
     [ -f "$d/$f" ] && ok "存在 $f" || fail "缺少 $f"
   done
   [ -d "$d/references" ] && [ -n "$(ls -A "$d/references" 2>/dev/null)" ] \
@@ -329,9 +333,65 @@ EOF
   fi
 fi
 
-# 5. 模板内部链接（.tpl 之间）
+# 5. skill 级 README 里的内部引用必须存在。
+# 为什么需要这条：README 是市场卡片的正文，它引用的 references/assets/scripts 是
+# 用户「照着 README 去做」时唯一会点的链接。写错文件名不会报错——读者点进去 404，
+# 或者按图索骥找不到文件，这恰恰是本仓库反复强调的「静默失效」。
+# 实测过：我写 7 个 README 时凭印象编了 5 个不存在的 references 文件名
+# （env-promotion 的 branch-topology.md、ui-baseline 的 capture.md 等），
+# 而 SKILL.md 的链接是人工核对过的——**新写的文件最需要机器核**。
+#
+# 口径：只查用反引号包起来的确切路径（`references/x.md`、`assets/x.tpl`、
+# `scripts/x.sh`），不查自由文本里提到的名字（那会把「与 xxx.md 的区别」误判）。
+# 指向仓库根的 `./scripts/` 单独按仓库根解析，因为那是根脚本不是 skill 内脚本。
 echo ""
-echo "== 模板内部链接 =="python3 - "$SKILLS_DIR" <<'PY'
+echo "== skill README 内部引用 =="
+# 用 rc 传递结果：python 侧发现问题就 exit 1，这里据此累加 FAIL。
+# 若只让它打印 ✗ 而不改计数，门禁会显示红字却仍然 exit 0——那是最坏的假绿。
+_readme_out="$(python3 - "$SKILLS_DIR" "$REPO_ROOT" <<'PY'
+import os, re, sys
+skills_dir, repo_root = sys.argv[1], sys.argv[2]
+bad = 0
+checked = 0
+for name in sorted(os.listdir(skills_dir)):
+    d = os.path.join(skills_dir, name)
+    rd = os.path.join(d, "README.md")
+    if not os.path.isfile(rd):
+        continue
+    t = open(rd, encoding="utf-8").read()
+    miss = []
+    pats = [
+        (r'`references/([A-Za-z0-9._-]+\.md)`', os.path.join(d, "references")),
+        (r'`assets/([A-Za-z0-9._-]+\.(?:tpl|sh|json|md))`', os.path.join(d, "assets")),
+        (r'`scripts/([A-Za-z0-9._-]+\.sh)`', os.path.join(d, "scripts")),
+    ]
+    for pat, base in pats:
+        for fn in set(re.findall(pat, t)):
+            checked += 1
+            if not os.path.isfile(os.path.join(base, fn)):
+                miss.append(f"{os.path.relpath(base, repo_root)}/{fn}")
+    # 指向仓库根的脚本
+    for fn in set(re.findall(r'\./scripts/([A-Za-z0-9._-]+\.sh)', t)):
+        checked += 1
+        if not os.path.isfile(os.path.join(repo_root, "scripts", fn)):
+            miss.append(f"scripts/{fn}（仓库根）")
+    if miss:
+        print(f"  ✗ {name}/README.md 引用了不存在的文件：{'、'.join(miss)}")
+        bad += 1
+if bad == 0:
+    print(f"  ✓ README 的 {checked} 处内部引用全部存在")
+else:
+    print(f"  （{bad} 个 README 有断链）")
+sys.exit(1 if bad else 0)
+PY
+)" || FAIL=$((FAIL+1))
+printf '%s\n' "$_readme_out"
+echo ""
+echo "== 模板内部链接 =="
+# 注意 set -e：python 非零退出会当场掐断整个脚本，后面的门禁一条都不跑，
+# 所以必须用 `|| LINK_RC=$?` 接住退出码再喂给 FAIL，不能直接 `PY` 后取 $?。
+LINK_RC=0
+python3 - "$SKILLS_DIR" <<'PY' || LINK_RC=$?
 import os, re, sys
 skills_dir = sys.argv[1]
 bad = 0
@@ -372,8 +432,100 @@ if bad == 0:
     print("  ✓ 模板文件级链接全部有效")
 sys.exit(1 if bad else 0)
 PY
-LINK_RC=$?
-[ $LINK_RC -ne 0 ] && FAIL=$((FAIL+1))
+if [ "$LINK_RC" -ne 0 ]; then
+  FAIL=$((FAIL+1))
+fi
+
+# 5b. 市场分发资产：marketplace.json 与 pack-skill.sh。
+# 为什么这两样要进门禁：它们决定「别人能不能装上」。
+#   marketplace.json 一旦条目与 skills/ 目录不对应，用户 `/plugin install x@yunbian`
+#   会失败，而仓库里看不出来任何异常（JSON 仍是合法 JSON）。
+#   pack-skill.sh 一旦语法坏掉，所有单 skill 上架渠道一起断，且没有任何别的检查会跑它。
+# 口径：marketplace 的 plugins 必须与 skills/ 子目录**一一对应**（两向都比），
+# 且每个 source 指向的目录真的存在、不含 `..`（Claude 校验器明确拒绝 `..`）。
+echo ""
+echo "== 市场分发资产 =="
+MK="$REPO_ROOT/.claude-plugin/marketplace.json"
+if [ ! -f "$MK" ]; then
+  fail "缺少 .claude-plugin/marketplace.json（Claude /plugin marketplace add 无法工作）"
+else
+  _mk_out="$(python3 - "$MK" "$SKILLS_DIR" <<'PY'
+import json, os, sys
+mk, skills_dir = sys.argv[1], sys.argv[2]
+try:
+    data = json.load(open(mk, encoding="utf-8"))
+except Exception as e:
+    print(f"  ✗ marketplace.json 不是合法 JSON：{e}"); sys.exit(1)
+
+bad = 0
+for k in ("name", "owner", "plugins"):
+    if k not in data:
+        print(f"  ✗ marketplace.json 缺必需字段 {k}"); bad += 1
+if bad:
+    sys.exit(1)
+
+entries = {p.get("name"): p for p in data.get("plugins", [])}
+dirs = {n for n in os.listdir(skills_dir) if os.path.isdir(os.path.join(skills_dir, n))}
+
+only_entries = sorted(set(entries) - dirs)
+only_dirs = sorted(dirs - set(entries))
+if only_entries:
+    print(f"  ✗ marketplace 里多出 skills/ 中不存在的条目：{'、'.join(only_entries)}"); bad += 1
+if only_dirs:
+    print(f"  ✗ skills/ 里有未在 marketplace 上架的 skill：{'、'.join(only_dirs)}"); bad += 1
+
+for nm, e in entries.items():
+    src = e.get("source")
+    if not isinstance(src, str):
+        print(f"  ✗ {nm}: source 必须是相对路径字符串"); bad += 1; continue
+    if ".." in src:
+        print(f"  ✗ {nm}: source 含 '..'（Claude 校验器会拒绝）"); bad += 1; continue
+    path = os.path.normpath(os.path.join(os.path.dirname(os.path.dirname(mk)), src))
+    if not os.path.isdir(path):
+        print(f"  ✗ {nm}: source 指向的目录不存在：{src}"); bad += 1
+    elif not os.path.isfile(os.path.join(path, "SKILL.md")):
+        print(f"  ✗ {nm}: {src} 里没有 SKILL.md，装上也加载不到"); bad += 1
+
+if bad == 0:
+    print(f"  ✓ marketplace.json 合法，{len(entries)} 个条目与 skills/ 一一对应，source 全部可达")
+sys.exit(1 if bad else 0)
+PY
+)" || FAIL=$((FAIL+1))
+  printf '%s\n' "$_mk_out"
+fi
+
+# pack-skill.sh：语法 + 可执行位 + 真的能打出合法 zip
+if [ ! -f "$REPO_ROOT/scripts/pack-skill.sh" ]; then
+  fail "缺少 scripts/pack-skill.sh（单 skill 上架渠道全部不可用）"
+elif [ ! -x "$REPO_ROOT/scripts/pack-skill.sh" ]; then
+  fail "scripts/pack-skill.sh 没有可执行位（CI 里 ./ 调用会失败）"
+elif ! bash -n "$REPO_ROOT/scripts/pack-skill.sh" 2>/dev/null; then
+  fail "scripts/pack-skill.sh 语法错误"
+else
+  # 真打一个包出来看结构——只做 bash -n 抓不到"打包逻辑坏了但语法没问题"
+  _pk_tmp="$(mktemp -d)"
+  _one="$("$REPO_ROOT/scripts/pack-skill.sh" code-review --out "$_pk_tmp" 2>&1 || true)"
+  # set -euo pipefail 下 `ls 无匹配` 的 rc=2 会穿透重定向把整个脚本杀掉
+  # （实测：连下一行 echo 都不打印），所以这里必须 `|| true` 兜住。
+  _zip="$(ls "$_pk_tmp"/*.zip 2>/dev/null | head -1 || true)"
+  if [ -z "$_zip" ]; then
+    fail "pack-skill.sh 未能生成 zip：$(printf '%s' "$_one" | tail -1)"
+  else
+    # 顶层必须是 <skill>/ 而不是散文件；且 SKILL.md 与 README.md 必须在包里。
+    # 散文件形态会让市场解压出一堆垃圾，这是最常见的打包错误。
+    _list="$(unzip -Z1 "$_zip" 2>/dev/null || true)"
+    if ! printf '%s' "$_list" | grep -qx 'code-review/SKILL.md'; then
+      fail "包内缺少 code-review/SKILL.md 或顶层结构不对（市场解压会散文件）"
+    elif ! printf '%s' "$_list" | grep -qx 'code-review/README.md'; then
+      fail "包内缺少 code-review/README.md（市场卡片会空白）"
+    elif ! printf '%s' "$_list" | grep -qx 'code-review/LICENSE'; then
+      fail "包内缺少 code-review/LICENSE（审核会打回或产生授权歧义）"
+    else
+      ok "pack-skill.sh 可用：zip 顶层为 <skill>/，含 SKILL.md + README.md + LICENSE"
+    fi
+  fi
+  rm -rf "$_pk_tmp"
+fi
 
 # 6. 版本自检脚本的行为契约（无元数据要静默、落后要报 10 并给命令）
 echo ""
@@ -804,7 +956,7 @@ for pair in full:yes full:no lite:yes lite:no; do
   m="${pair%%:*}"; u="${pair##*:}"
   d="$UI_TMP/cnt-$m-$u"
   mkdir -p "$d"
-  python3 "$INIT" "$d" --name 演示 --mode "$m" --ui "$u" >/dev/null 2>&1 || fail "计数用 init 失败（$m/$u）"
+  python3 "$INIT" "$d" --name 演示 --mode "$m" --ui "$u" >/dev/null 2>&1 || fail "计数用 init 失败（${m}/${u}）"
   actual="$(find "$d" -type f | wc -l | tr -d ' ')"
   # 从 README 表格里**实际读出**声明的数字。
   # 早先这里是把 70/56/49/39 写死在脚本里的：于是"改模板忘了改 README"这件事
@@ -815,8 +967,10 @@ for pair in full:yes full:no lite:yes lite:no; do
   elif [ "$u" = "yes" ]; then row_pat='`lite` | 是'
   else row_pat='`lite` | 否'
   fi
+  # 注意：grep 无匹配时 rc=1，在 set -o pipefail 下会当场掐断整个脚本，
+  # 后面 fail "表格格式变了" 这句提示永远打不出来。必须 `|| true` 兜住。
   claimed="$(grep -F "$row_pat" "$REPO_ROOT/README.md" 2>/dev/null \
-    | head -1 | tr '|' '\n' | sed -n '4p' | tr -cd '0-9')"
+    | head -1 | tr '|' '\n' | sed -n '4p' | tr -cd '0-9' || true)"
   if [ -z "$claimed" ]; then
     fail "README 的文件数表里找不到 $m/$u 这一行（表格格式变了？）"
     continue
@@ -1093,6 +1247,15 @@ PY
     ok "CI 调用 tag 祖先关系回归测试"
   else
     fail "CI 未调用 scripts/test-tag-lineage.sh（§4e 失效时表现为全绿，无人察觉）"
+  fi
+
+  # 打包脚本的回归同理，但失信的后果更隐蔽：本地一切正常，只是**别人装不上**。
+  # 这类缺陷没有任何本地信号，只有真去装一次才会暴露，所以回归必须进 CI。
+  if [ -x "$REPO_ROOT/scripts/test-pack-skill.sh" ] \
+     && grep -Eq '^[[:space:]]*run:.*test-pack-skill\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
+    ok "CI 调用打包脚本回归测试"
+  else
+    fail "CI 未调用 scripts/test-pack-skill.sh（打包坏掉时本地全绿，只有用户装不上）"
   fi
 
   # 宿主落点三处一致：install.sh 的 dest_root() / 矩阵文档 / 测试断言。

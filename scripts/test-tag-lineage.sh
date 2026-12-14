@@ -46,10 +46,13 @@ setup_repo() {
   printf 'name: demo\nversion: 1.0.0\n' > skills/demo/SKILL.md
   printf '# c\n' > skills/demo/CHANGELOG.md
   printf 'trunk-based squash annotated\n### 分支与发版线路\n### 分支职责\n| `main` | 主线 |\n### 合并线路\n' > AGENTS.md
-  # 只取 §4e 那一段，避免把 1112 行的 deliverable 校验全搬来（那些与本测试无关，
-  # 且会因缺文件而提前失败）。抽取方式：从节标题到下一个 `# 5.` 之前。
+  # 只取 §4e 那一段，避免把上千行的其它校验全搬来（那些与本测试无关，
+  # 且会因缺文件而提前失败）。抽取方式：从 `# 4e.` 到**下一个段标题**之前。
+  # 注意不要写成 `/^# 5\. 模板内部链接/`——那样锚死注释措辞，§5 一改标题
+  # （实测：改成「skill 级 README 里的内部引用必须存在」）抽取就会一路抓到
+  # 文件尾，把后面所有段的代码混进来执行，断言集体错乱。用通用段标题匹配。
   mkdir -p scripts
-  sed -n '/^# 4e\./,/^# 5\. 模板内部链接/p' "$SRC/scripts/verify.sh" | sed '$d' > "$T/sec4e.sh"
+  sed -n '/^# 4e\./,/^# 5[a-z]*\./p' "$SRC/scripts/verify.sh" | sed '$d' > "$T/sec4e.sh"
   git add -A >/dev/null 2>&1
   git commit -qm init
   git branch -M main

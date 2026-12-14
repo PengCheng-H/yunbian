@@ -124,6 +124,33 @@ Cursor 有**两条**独立通道，用途不同，不是替代关系：
 
 导出结果**按主题拆分**：主体规则一条，每条 `references/` 各一条。这不是为了好看——Cursor 官方建议单条规则 ≤500 行，`eng-doc-system` 若整体导出会到 500+ 行，正好踩上限。拆分后最大一条 341 行。
 
+#### 发布到市场：整个仓库 vs 单个 skill
+
+这两个问题常被混为一谈，实际是**两套不同的分发机制**，各自解决不同的事：
+
+| 渠道 | 形态 | 适合 | 本仓库做法 |
+|---|---|---|---|
+| **Claude 插件市场** | 仓库即市场，用户 `/plugin install` | 一次装全套、跟随更新 | `.claude-plugin/marketplace.json` 把 7 个 skill 各列一条 |
+| **单 skill zip** | 一个信封 | 上传到需要 zip 的平台（SkillHub、企业内部仓库） | `./scripts/pack-skill.sh <name>` |
+
+**Claude 插件市场走"整个仓库发布"**——不是把 7 个 skill 各发一次，而是仓库根放一份 `marketplace.json` 声明 7 个条目，用户加一次市场源、按需装其中任意几个：
+
+```bash
+claude plugin marketplace add PengCheng-H/yunbian
+claude plugin install code-review@yunbian
+```
+
+```bash
+# 单 skill 打 zip（体检 + 交叉校验版本号）
+./scripts/pack-skill.sh code-review                  # → pack-out/code-review.zip
+./scripts/pack-skill.sh all --out ./dist             # 全部
+./scripts/pack-skill.sh eng-doc-system --dry-run     # 只体检不打包
+```
+
+zip 顶层是 `<skill>/`（不是散文件——散文件会让平台解压出一堆垃圾），内含 `SKILL.md` + `README.md` + `LICENSE` + `VERSION`。**体检三件套缺一不可**：`README.md` 是市场卡片正文的唯一来源，缺了用户点进去一片空白；`LICENSE` 是随包上传的授权凭证，缺了审核打回或产生授权歧义（**仓库根有 LICENSE 不等于分发包里有**，zip 只打 skill 目录）。
+
+两把脚本分工：`portable.sh` 是**换形态**让宿主读得懂，`pack-skill.sh` 是**换个信封**让市场收得下。前者不改内容语义，后者不改文件结构。
+
 | 触发方式 | frontmatter 组合 | 本脚本默认 |
 |---|---|---|
 | Apply Intelligently（Agent 判断） | 有 `description`、无 `globs`、`alwaysApply: false` | ✅ 默认 |
@@ -223,10 +250,14 @@ yunbian/                          # 仓库根（本项目）
 │   └── 8家实测清单.md              # 实测证据：哪家客户端自证加载、哪家只验落点
 ├── skills/
 │   └── eng-doc-system/           # 单个 skill（自包含：SKILL.md + references + assets + scripts）
+│                                 # 每个 skill 另有 README.md（市场卡片正文）与 LICENSE（随包授权凭证）
+├── .claude-plugin/
+│   └── marketplace.json          # Claude 插件市场清单：7 个 skill 各一条，仓库即市场
 ├── scripts/
 │   ├── install.sh                # 装 skill 到用户级/项目级，支持 --host 多宿主（并写 .install.json 记录来源）
-│   ├── verify.sh                 # skill 包自检（结构、frontmatter 合规、版本一致、模板内部链接）
+│   ├── verify.sh                 # skill 包自检（结构、frontmatter 合规、版本一致、README 引用、市场资产）
 │   ├── portable.sh               # 摊平成单文件 Markdown，供不支持目录结构的宿主使用
+│   ├── pack-skill.sh             # 单 skill 打 zip（体检 + 版本号交叉校验），供需要 zip 的市场使用
 │   ├── release.sh                # 幂等的打 tag + 推送（可重复执行，不报 already exists）
 │   ├── push-main.sh              # 发版后补推 main（幂等、不 force push）
 │   └── test-*.sh                 # 各脚本回归测试（本地 bare 仓库 / 临时 HOME，不碰网络）
@@ -249,7 +280,7 @@ yunbian/                          # 仓库根（本项目）
 | 步骤 | 内容 | 对应 |
 |------|------|------|
 | 仓库脚本语法 | `bash -n scripts/*.sh` | 防低级语法错误 |
-| skill 包自检 | `./scripts/verify.sh` | 结构 / frontmatter / 版本三处一致 / 脚本语法 / 模板内部链接 |
+| skill 包自检 | `./scripts/verify.sh` | 结构 / frontmatter / 版本三处一致 / 脚本语法 / README 内部引用 / 市场分发资产 |
 | 打 tag 脚本回归 | `./scripts/test-release.sh` | `release.sh` 的可重入契约（重复执行不报 already exists、不移动已有 tag） |
 | 端到端生成 | `init_doc_system.py` → `verify_doc_system.py`（临时目录，full 与 lite 双跑） | 防"模板看着对、生成就断链" |
 | CHANGELOG 校验 | `./scripts/verify-changelog.py` + 校验器自测 | 标题/倒序/日期/条目/tag 对应；派生 Release 与 tag 消息的前提 |

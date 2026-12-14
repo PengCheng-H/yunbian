@@ -107,6 +107,12 @@ jobs:
       - name: tag 与 main 祖先关系回归（漂移必须被点名、号段边界不误伤）
         run: ./scripts/test-tag-lineage.sh
 
+      # pack-skill.sh 是把 skill 交给市场的唯一出口。它坏了不会让任何本地
+      # 检查变红——仓库照样能用、verify 照样绿，只是**别人装不上**。
+      # 而这类失效自己看不到（要有人真的去装一次才发现），所以必须有回归。
+      - name: 打包脚本回归（zip 顶层形态、必需文件、体检拦截）
+        run: ./scripts/test-pack-skill.sh
+
       - name: 端到端生成验证（full 模式）
         run: |
           set -euo pipefail

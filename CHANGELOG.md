@@ -2,6 +2,46 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.47] - 2026-12-14
+
+- **把「别人能不能装上」做成可验证的资产**：marketplace 清单 + 7 个 skill 的 README/LICENSE + 打包脚本；并在做反向验证时挖出三处**门禁自身失效**一起修掉——其中最严重的一处是「模板内部链接」检查自 `repo-v1.1.29` 起从未真正执行过，却一直返回 0。
+- **三类改动的共同点是同一个母题**：都在检查「文档里有没有写」，没人检查「事实上成不成立／别人能不能用」。规则存在 ≠ 事实成立，脚本存在 ≠ 它在跑。
+
+### 一、分发资产（新增）
+
+- **`.claude-plugin/marketplace.json`**：Claude 插件市场清单，7 个 skill 各自成条目（`source` 指向 `./skills/<name>`）。字段从各 `SKILL.md` 的 `description` 首句生成，避免手写漂移。**已做真实闭环验证**：`claude plugin validate .` → `✔ Validation passed`；`claude plugin marketplace add` → `✔ Successfully added`；`claude plugin install code-review@yunbian` → `✔ Successfully installed`、`Status: ✔ enabled`、`Read from: .../skills/code-review`。测试后完整清理（uninstall + marketplace remove，确认 0 残留）。
+- **7 个 `skills/*/README.md`**：市场卡片正文的唯一来源（没有 README 用户点进去看到一片空白）。统一体例：解决什么 / 什么时候用 / 给什么（表格）/ 上手 / 核心主张 / 边界 / 许可。
+- **7 个 `skills/*/LICENSE`**：从根 LICENSE 复制。**这是 `pack-skill.sh` 体检时发现才补的**——仓库根有 LICENSE 不等于分发包里有，zip 只打 skill 目录。缺了会被审核打回或产生授权歧义。
+- **`scripts/pack-skill.sh`**：单 skill 打 zip（`<skill-name|all>`、`--out <目录>`、`--dry-run`）。与 `portable.sh` 分工写在头注释：前者是换形态让宿主读得懂，后者是换个信封让市场收得下。体检四件套 `SKILL.md README.md VERSION LICENSE` + `references/` 目录，并交叉校验 `VERSION` 与 `SKILL.md` frontmatter 的 `metadata.version` 必须一致。在 `$SKILLS_DIR` 下打包，让 zip 顶层是 `<skill>/` 而非散文件。
+
+### 二、防退化门禁（新增断言）
+
+- **`verify.sh` §1** 必需文件从 `SKILL.md VERSION CHANGELOG.md` 扩到含 `README.md`、`LICENSE`。
+- **`verify.sh` §5「skill README 内部引用」**：查 README 里反引号包裹的 `references/x.md`、`assets/x.tpl`、`scripts/x.sh`（`./scripts/` 按仓库根解析）是否真的存在。**这条的直接动因是我写 7 个 README 时凭印象编了 5 个不存在的文件名**（`env-promotion/references/branch-topology.md` 实为 `topology.md`、`ui-baseline/references/capture.md` 实为 `capture-and-naming.md`、`parallel-work/references/worktree.md` 实为 `worktree-guide.md`、`release-ops/assets/version-claim.sh.tpl` 实为 `scripts/version-claim.sh`）。**新写的文件最需要机器核。** 修完后 28 处引用 0 断链。
+- **`verify.sh` §5b「市场分发资产」**：校验 `marketplace.json` 必需字段、`plugins` 与 `skills/` 子目录**双向一一对应**、`source` 不含 `..`（Claude 校验器明确拒绝）且目录存在且有 `SKILL.md`；校验 `pack-skill.sh` 有可执行位、语法正确、**真打一个 zip 验证顶层为 `<skill>/` 且含三个文件**（只做 `bash -n` 抓不到"打包逻辑坏了但语法没问题"）。
+- **新增 `scripts/test-pack-skill.sh`（25 条断言），已接入 CI 与 `verify.sh`**：覆盖参数防护 / zip 顶层形态（散文件会让市场解压出一堆垃圾）、必需文件是否真的在包里、体检拦截（缺 README 必须 rc=1 且不产出 zip）、版本号交叉校验、`all` 打包数量与 `skills/` 目录数一致、`--dry-run` 不落盘。**四类注入全部被捕获**：改坏 zip 结构（4 红）/ 体检漏 README（3 红）/ 去掉版本校验（2 红）/ usage 写死行号（1 红）。第四条一开始**没抓到**——原断言只验「有帮助文字」，而写死行号多打的源码里恰好也含「用法」二字，照样命中。补一条反向断言「帮助里不能出现 `set -`/`REPO_ROOT=`/`while ` 等源码特征」才抓住。**这正是本仓库反复出现的「只做正向断言 = 假绿」的又一例。**
+- **写这个测试时又踩了三处老坑，都已修**（说明这类错误有很强的复现性，不是偶然）：
+  - `pack-skill.sh` 的 `usage()` 用 `sed -n '2,30p'` 取头注释，而注释块实际到第 27 行——`set -uo pipefail`、`REPO_ROOT=...` 被当成帮助打印出来，用户看帮助看见半截脚本。改为 `awk` 取「第一个非注释行为止」，范围跟着注释块走而不是跟着行号走。
+  - `pack-skill.sh` 的错误信息里 `$fver（升版漏改一处）`——**全角左括号被吞进变量名**，`set -u` 下报 `fver�: unbound variable`，真正的错误信息打不出来，用户只看到乱码。改为 `${fver}`。`verify.sh` 第 959 行 `（$m/$u）` 同病，一并改 `${m}/${u}`（实测输出变成 `full/` 后跟坏字节）。
+  - `test-pack-skill.sh` 里 `"…（$EXPECT）"` **同一个坑第三遍**。本仓库已踩过 5 次，这是第 6、7、8 次——**规则写在文档里、人还是会犯，说明这条必须由门禁而不是自觉来兜**（`verify.sh` 已有「无全角标点吞变量名」的断言，但只覆盖 `scripts/test-*.sh` 里的特定模式，覆盖面不够）。
+- **`--out ""` 会往文件系统根目录写**（本次实测发现）：空路径在 shell 里静默退化成「当前目录」，一路走到 `zip … /code-review-1.1.0.zip`，靠内核只读保护才没落地。补两道校验：`--out` 空值 rc=2、`--out /` rc=2。**空参数必须在动文件之前拦住，不能等 zip 报错后再归为「打包失败」**——前者是参数错误，后者会让人以为磁盘坏了。
+- **`notexist` 时补列可用 skill**（原来只报「不存在」，用户得自己去 ls）。
+- **反向验证六项全做**：删 `README.md` → §1 报缺；条目名改 `bogus` → 双向报「多出条目」+「未上架 skill」；`source` 含 `..` → 被拒；`source` 指不存在目录 → 报错；去掉可执行位 → 报错；删 README 让 zip 缺件 → 被 §5b 拦下。每项还原后回到 0 错 0 警。
+
+### 三、修掉三处门禁自身失效（本轮实证挖出，均为历史遗留）
+
+- **`verify.sh` 的「模板内部链接」检查自 `repo-v1.1.29` 起从未执行过（历经 17 个版本）。** 第 390 行长这样：`echo "== 模板内部链接 =="python3 - "$SKILLS_DIR" <<'PY'` —— **`echo` 后面缺换行**，`python3` 被当成 `echo` 的参数，heredoc 喂给了忽略 stdin 的 `echo`。整段 python 一句没跑，`LINK_RC` 拿到的是 `echo` 的成功码 0。**这是"命令压根没执行、门禁却返回绿"的最纯粹形态**：连假绿都不算，是"没跑但报通过"。补上换行后第一次真跑，恰好是全绿的——恰好，不是应该。
+- **同一段还有第二层失效：`set -euo pipefail` 下 python 非零退出会当场掐断整个脚本。** 原写法 `PY` 换行后 `LINK_RC=$?`，`set -e` 先杀掉脚本，`LINK_RC` 根本来不及赋值、`FAIL` 不累加、**后面所有门禁（市场分发、版本自检、仓库视图）一条都不跑**。实测注入断链时脚本在第 142 行直接截断，日志只剩 145 行。改为 `python3 ... || LINK_RC=$?` 显式接住，再接 `if/else`（`set -e` 下 `[ ] && ` 条件为假也会中断，本仓库踩过）。修后注入断链：错误被点名、后续 197 项断言全部继续执行、累计 3 错、rc=1。
+- **`§5b` 里我新写的 `_zip="$(ls "$_pk_tmp"/*.zip 2>/dev/null | head -1)"` 同样会掐断脚本。** `ls` 无匹配 rc=2，`pipefail` 让它穿透重定向，`set -e` 立即杀脚本——实测连下一行 `echo` 都不打印。**这是我自己在本次改动里引入的**，被"删 README 让 zip 缺件"这项反向验证抓到（现象是 §5b 第二条断言整行消失，不是报红）。补 `|| true`。
+- **`§8` 的 README 文件数对账也有一颗同类的雷**：`claimed="$(grep -F "$row_pat" README.md | head -1 | ...)"`，`grep` 无匹配 rc=1 → 掐断脚本，**于是紧跟其后的那句 `fail "README 的文件数表里找不到…（表格格式变了？）"` 永远不会打印**。这条提示存在的唯一意义就是"表格格式变了"，而它恰恰在表格格式变了的时候打不出来。补 `|| true` 后实测：删掉表格里一行 → 正确报出「找不到 lite/no 这一行（表格格式变了？）」并跑完剩余门禁。
+- **`test-tag-lineage.sh` 的段落抽取锚死了 §5 的注释措辞。** 抽取用 `sed -n '/^# 4e\./,/^# 5\. 模板内部链接/p'`，而本次把 §5 标题改成了「skill 级 README 里的内部引用必须存在」→ 结束锚点失配 → `sed` 一路抓到文件尾，把后面所有段的代码（上千行）混进 `sec4e.sh` 执行，**7 条断言集体错乱**。改为通用段标题匹配 `/^# 5[a-z]*\./`。鲁棒性实测：把 §5 标题换成任意措辞，回归仍 17/17。
+
+### 教训（三条，都指向同一件事）
+
+- **`echo "..."命令` 这种粘连没有任何工具会报错** —— bash 语法合法、`bash -n` 通过、退出码 0。本仓库已经因为"看起来在管其实没管"栽过多次（规则只 grep 文档、门禁修改了仓库自身、hook 读到上一次的消息），这次是同一个母题的最新一例：**能跑通不等于跑了**。凡新增一段 `python3 <<PY` 检查，必须做一次「注入缺陷 → 必须变红」的反向验证，否则无法区分"通过"与"没跑"。
+- **`set -euo pipefail` 与 `$(...)` 的组合是静默杀手**：`grep` 无匹配（rc=1）、`ls` 无匹配（rc=2）、`find` 路径不存在（rc=1）——这些"正常的空结果"都会被 `pipefail` 升级成脚本级终止，且**现象是日志突然变短、后面的门禁消失**，极易被当成"跑完了、没问题"。文中三处雷全是这个形态。**凡是"预期可能为空"的命令替换，一律 `|| true`。**
+- **回归测试自己也会脆**：抽取被测代码时锚定注释措辞，等于让"改文案"变成"测试失效"。锚点要锚结构（段标题编号），不要锚文案。
+
 ## [repo-v1.1.46] - 2026-12-14
 
 - **v1.1.45 的 CI 跳过判据选错了：用 `$CI` 环境变量当判据，把 CI 里的回归测试本身也一起绕过了，双平台齐红。** 上一版为了修「tag 触发的 CI 误报」引入了 `if [ "$CI" = "true" ]; then skip`，结果 CI 里跑 `test-tag-lineage.sh` 时，脚本拉起的**临时仓库继承了 `CI=true`**，于是 `verify.sh` 在那里面也无条件跳过 —— 「该报的必须报」那一半断言（①a/①b/②a/③a/③b/③c/④a/⑥c）集体变红。**这是同一个 bug 换了一副面孔：跳过条件跟着环境变量走，而不是跟着判断的前提走。**

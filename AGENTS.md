@@ -196,8 +196,13 @@ git fsck --connectivity-only            # 无 missing 即可（dangling 属正�
 # 副本是否落后于本仓库（退出码 10 = 有更新）
 bash skills/eng-doc-system/scripts/skill_selfcheck.sh
 
-# skill 包自检（结构 + frontmatter + 模板内部链接）
+# skill 包自检（结构 + frontmatter + README 引用 + 市场资产）
 ./scripts/verify.sh
+
+# 单 skill 打 zip（体检 SKILL/README/LICENSE/VERSION + 版本号交叉校验）
+./scripts/pack-skill.sh code-review
+./scripts/pack-skill.sh eng-doc-system --dry-run   # 只体检不打包
+./scripts/test-pack-skill.sh                       # 打包回归（形态/必需文件/拦截）
 
 # 打 tag + 推送（幂等；消息自动取自 CHANGELOG 对应条目，条目首句以冒号结尾时会拼上其子项）
 ./scripts/release.sh repo-vX.Y.Z --dry-run   # 先看计划
@@ -236,10 +241,11 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 5. 改完 skill 内容要跑 `./scripts/install.sh <name>` 更新本机副本，否则 agent 仍加载旧副本。
 6. 若改了 `references/` 或 `SKILL.md` 正文，跑 `./scripts/portable.sh <name>` 确认单文件导出仍成文（标题层级、附录、未内联清单）；动到会被 Cursor 使用的 skill 时，再加跑 `--format cursor` 确认 `.mdc` frontmatter 可解析且无单条超 500 行。
 7. **改动任何宿主的落点路径时，必须同步三处**：`install.sh` 的 `dest_root()`、`test-install.sh` 的落点断言、`docs/跨工具适配矩阵.md` 的对照表。三处不一致等于自造双真源——矩阵说一套、脚本做一套，而**装错目录是静默失效**（无报错、看起来一切正常）。加新宿主时同样三处一起改。
-8. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
+8. **新增/改动分发资产时（`marketplace.json`、`skills/*/README.md`、`skills/*/LICENSE`、`pack-skill.sh`），四处必须同步**：① `marketplace.json` 的条目要与 `skills/` 子目录**一一对应**（新增 skill 却忘了上架 = 用户装不到，而仓库里毫无异常）；② 每个 skill 必须有 `README.md`（市场卡片正文唯一来源）与 `LICENSE`（随包授权凭证，**仓库根有 LICENSE 不等于分发包里有**）；③ 新增 `install.sh` 支持的宿主不涉及这块，但新增 skill 一定要补这两件；④ 改完跑 `./scripts/pack-skill.sh all --dry-run` 确认 7 个都过体检。`verify.sh` §5/§5b 会盯住前两项，但**这是"能不能被别人装上"的事，错了是自己看不到的**。
+9. 提交并打 `repo-vX.Y.Z` tag（人工确认后，用 `./scripts/release.sh repo-vX.Y.Z`，不要手写 `git tag -a`）。
    - **tag 落在承载变更的提交上**（见 §3.5）：`CHANGELOG` 条目与 `VERSION` 要和本次改动**同一个提交**，不要为发版单独补一个纯文档提交再打 tag。
    - 走 PR 时用 squash 合并，保证 `main` 上每个提交对应一条 `CHANGELOG` 条目。
-9. **CHANGELOG 条目必须在打 tag 前写好**，它不只是给人看的记录：tag 消息、Release 正文都从它派生。标题写成 `## [repo-vX.Y.Z] - YYYY-MM-DD`（缺方括号或破折号会让派生逻辑静默取空），条目倒序，每节至少一条 `- `。校验：`python3 scripts/verify-changelog.py`。
+10. **CHANGELOG 条目必须在打 tag 前写好**，它不只是给人看的记录：tag 消息、Release 正文都从它派生。标题写成 `## [repo-vX.Y.Z] - YYYY-MM-DD`（缺方括号或破折号会让派生逻辑静默取空），条目倒序，每节至少一条 `- `。校验：`python3 scripts/verify-changelog.py`。
    - 故意不打 tag 的条目（历史特例如 `v1.1.7/8/9`）必须在正文用引用行 `> 本条未单独打 tag…` 申明去向，否则校验报错——「忘了打」和「故意不打」不能都叫沉默。
    - 推 tag 后 `release-meta.yml` 会自动建 Release，**不必也不应手工建**；要改正文就改 CHANGELOG 再重跑 workflow，它幂等更新。
    - **但它读的是「tag 指向的提交」，不是 main 最新**。已发布的 tag 事后补改 CHANGELOG，重跑 workflow 不会生效（实测踩过）。同步正文得走手工：`gh release edit repo-vX.Y.Z --notes-file <(取自当前 CHANGELOG 的同章节)`。所以**条目要在打 tag 之前就写对**——发布后再改记录，本身也是失真。
@@ -324,3 +330,8 @@ CI（`.github/workflows/verify.yml`）在推送 `main`、打 `repo-v*` tag、PR 
 | 手写 `git tag -a … && git push` | 命令被重复执行时撞 `already exists`，整条 `&&` 链中断、tag 未推送 | 用 `./scripts/release.sh repo-vX.Y.Z`（幂等，可重跑收敛） |
 | 打了 tag 却没写 CHANGELOG 条目 | tag 消息与 Release 正文取不到内容，静默变成空 | 先写条目再 `verify-changelog.py` 通过，最后 `release.sh` |
 | 手工 `gh release create` | 正文与 CHANGELOG 双真源，改一处必漂移 | 推 tag 让 `release-meta.yml` 建；要改正文就改 CHANGELOG 重跑 |
+| `echo "== X =="python3 - ...`（`echo` 后漏换行） | `python3` 成了 `echo` 的参数，heredoc 喂给忽略 stdin 的 echo，**整段检查一句没跑却返回 0** | 每段 `python3 <<PY` 独立成行；**新增门禁必须做一次「注入缺陷→必须变红」的反向验证**，否则区分不了"通过"与"没跑" |
+| `$(grep -F x f \| head -1)` 出现在 `set -euo pipefail` 脚本里 | `grep` 无匹配 rc=1 → 被 `pipefail` 升级成脚本级终止，**后面的门禁全消失、日志突然变短**，极易被当成"跑完了没问题" | 预期可能为空的命令替换一律 `\|\| true`；`ls` 无匹配 rc=2 同理 |
+| 回归测试用 `sed -n '/^# 4e\./,/^# 5\. 某段注释文字/p'` 抽取被测代码 | 一改注释措辞，结束锚点失配 → 一路抓到文件尾，把上千行无关代码混进来执行，断言集体错乱 | 锚结构（段标题编号 `/^# 5[a-z]*\./`），不锚文案 |
+| 只 `bash -n` 校验打包脚本 | 抓不到"语法没问题但打包逻辑坏了"（如 zip 顶层变成散文件） | 真打一个包出来验结构和必需文件（`verify.sh` §5b 就是这么做的） |
+| 在 `set -e` 下写 `[ cond ] && action` | 条件为假即返回非零，脚本在此中断 | 改 `if cond; then action; fi` |
