@@ -333,6 +333,65 @@ EOF
   fi
 fi
 
+# 4f. README 与 docs/ 之间的相对链接必须可达，且 docs/ 里每个 .md 都要被 README 导航到。
+#
+# 为什么需要：skill 级 README 有 §5 兜着，但**仓库级 README 与 docs/ 的链接没有
+# 任何检查**。实测后果有两种，都不会报错：
+#   ① README 链接指向一个已删/改名的文件 → 点进去 404，读者以为仓库坏了；
+#   ② docs/ 里新增了一份文档但忘了加进 README 导航 → 文件存在但没人点得到，
+#      等于白发。
+# 第二种更隐蔽：写的人以为「已经放进 docs/ 了」，读的人从 README 一路点下去
+# 永远碰不到它。本仓库的 docs/ 是「人读的入口」，不被导航等于不存在。
+#
+# 口径：只查 markdown 相对链接（`](./x.md)` / `](../x.md)`），不查 http 外链
+# （外链可达性依赖网络，放进 CI 会偶发失败），也不查锚点（# 之后的部分）。
+echo ""
+echo "== 仓库级文档导航 =="
+_NAV_RC=0
+python3 - "$REPO_ROOT" <<'PY' || _NAV_RC=$?
+import os, re, sys
+
+root = sys.argv[1]
+readme = os.path.join(root, "README.md")
+docs_dir = os.path.join(root, "docs")
+bad = 0
+
+if not os.path.isfile(readme):
+    print("  ✗ 缺少 README.md"); sys.exit(1)
+
+text = open(readme, encoding="utf-8").read()
+# 取所有 markdown 相对链接目标，丢掉 #锚点 和 http 外链
+targets = re.findall(r"\]\((\.{1,2}/[^)\s#]+)", text)
+missing = []
+for t in targets:
+    p = os.path.normpath(os.path.join(root, t))
+    if not os.path.exists(p):
+        missing.append(t)
+if missing:
+    for t in sorted(set(missing)):
+        print(f"  ✗ README 链接指向不存在的文件：{t}"); bad += 1
+
+# 反向：docs/ 下每个 .md 都要在 README 里被提到（按文件名匹配即可，
+# 因为导航既可能写 ./docs/x.md 也可能在目录树里写 x 文件名）
+if os.path.isdir(docs_dir):
+    orphans = []
+    for fn in sorted(os.listdir(docs_dir)):
+        if not fn.endswith(".md"):
+            continue
+        if fn not in text:
+            orphans.append(fn)
+    if orphans:
+        for fn in orphans:
+            print(f"  ✗ docs/{fn} 没有被 README 导航到（文件存在但没人点得到）"); bad += 1
+
+if bad == 0:
+    print(f"  ✓ README 链接全部可达，docs/ 下 {len([f for f in os.listdir(docs_dir) if f.endswith('.md')]) if os.path.isdir(docs_dir) else 0} 份文档均已进入导航")
+sys.exit(1 if bad else 0)
+PY
+if [ "$_NAV_RC" -ne 0 ]; then
+  FAIL=$((FAIL+1))
+fi
+
 # 5. skill 级 README 里的内部引用必须存在。
 # 为什么需要这条：README 是市场卡片的正文，它引用的 references/assets/scripts 是
 # 用户「照着 README 去做」时唯一会点的链接。写错文件名不会报错——读者点进去 404，
