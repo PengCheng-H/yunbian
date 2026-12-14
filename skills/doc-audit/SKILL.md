@@ -11,7 +11,7 @@ metadata:
   tagline_en: Find broken links, stale versions, and duplicate numbers
 ---
 
-# 文档审查（Doc Audit）
+# 文档管理师（Doc Manager）
 
 ## Overview
 

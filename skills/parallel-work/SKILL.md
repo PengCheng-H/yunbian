@@ -11,7 +11,7 @@ metadata:
   tagline_en: One worktree per task, no port collisions, resumable after a break
 ---
 
-# 并行工作区规范（Parallel Work）
+# 多任务管理师（Parallel Task Manager）
 
 ## Overview
 

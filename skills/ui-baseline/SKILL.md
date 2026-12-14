@@ -11,7 +11,7 @@ metadata:
   tagline_en: Fixed viewports and honest screenshots for before/after comparison
 ---
 
-# 界面基线（UI Baseline）
+# 界面检查师（UI Inspector）
 
 ## Overview
 

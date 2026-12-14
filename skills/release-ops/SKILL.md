@@ -11,7 +11,7 @@ metadata:
   tagline_en: Idempotent tagging, version claiming, and safe rollback
 ---
 
-# 发版操作规范（Release Ops）
+# 发版管理师（Release Manager）
 
 ## Overview
 

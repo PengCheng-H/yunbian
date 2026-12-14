@@ -21,7 +21,7 @@ metadata:
   tagline_en: Tiered checklists that leave evidence, not just a sign-off
 ---
 
-# 代码审查规范（Code Review）
+# 代码审查官（Code Reviewer）
 
 ## Overview
 

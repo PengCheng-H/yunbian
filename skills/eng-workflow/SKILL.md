@@ -11,7 +11,11 @@ metadata:
   tagline_en: One stage map for every change: who signs off, and where it can stall
 ---
 
-# 工程文档体系构建器（Engineering Doc System）
+# 研发流程管理师（Eng Workflow）
+
+> 展示名：**研发流程管理师**。本 skill 原名为 `eng-doc-system` / 「工程文档体系构建器」，
+> 2.0.0 起职责扩展为「仓库任何改动的流程总纲与路由层」并改名；
+> 文档体系构建仍是它的产物之一，但不再是全部。
 
 ## Overview
 

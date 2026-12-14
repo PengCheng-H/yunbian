@@ -11,7 +11,7 @@ metadata:
   tagline_en: Branch topology, sign-off gates, and rollback from test to production
 ---
 
-# 环境提升线路（Environment Promotion）
+# 部署管理师（Deployment Manager）
 
 ## Overview
 
