@@ -95,17 +95,30 @@
 |--------|--------|----------|------|
 | — | — | — | — |
 
-## 8. AI 助手工作流建议
+## 8. AI 助手工作流（强制，不是建议）
+
+> **这一节的每一条都是硬约束。** 违反其中任何一条，改动都不允许进主线。本节由 `.git/hooks/pre-commit` 与 `pre-push` 机器校验（见 §8.3）：直接提交 main、未经占号的 tag、跳过验证的推送，都会被 hook 拒绝，不依赖你自觉。
 
 1. **读上下文**：只读 AGENTS.md + `docs/context.md`。版本分工、工序、设计文档都按阶段查，不开工时全读。
-2. **查设计**：涉及数据/接口变更先读对应 design 文档。
-3. **先占版本号**（要产出新版本时）：`./scripts/version-claim.sh claim vX.Y.Z --topic "主题"`，登记进 `docs/versions/registry.md` 并推到远端。**没占到号不要开工**——详见 §8.2。
-4. **改代码**：遵循第 5 节规范。
-5. **验证**：按 §8.1 改动级别选测试范围，非全量不跑全量测试。
-6. **更新文档**：按 §8.1 变更同步清单逐项核对。
-7. **落地并打 tag**：**commit → `./scripts/version-claim.sh land vX.Y.Z` → tag → push**。tag 号必须是第 3 步占到的那个。
+2. **查设计**：涉及数据/接口变更**必须**先读对应 design 文档。
+3. **先占版本号**（每次改动都要）：`./scripts/version-claim.sh claim vX.Y.Z --topic "主题"`，登记进 `docs/versions/registry.md` 并推到远端。**没占到号不许开工**——详见 §8.2。
+4. **必须开独立分支 + 独立 worktree**：`./scripts/version-claim.sh worktree vX.Y.Z` 建 `../<项目>-vX.Y.Z` 与分支 `ver/vX.Y.Z`，**在里面改**。
+5. **改代码**：遵循第 5 节规范。
+6. **必须验证**：按 §8.1 改动级别选测试范围，非全量不跑全量测试。**验证没过不许合并。**
+
+   > 「验证通过」的判据：该级别要求的测试命令实际跑过，**退出码为 0**，且输出里没有被略过的用例。贴给用户看的是命令与真实输出，不是「应该没问题」。
+
+7. **更新文档**：按 §8.1 变更同步清单逐项核对。不适用项**必须**在回复中说明原因，不允许静默跳过。
+8. **落地并打 tag**：**`./scripts/commit.sh -m "…（vX.Y.Z）"` → `./scripts/version-claim.sh land vX.Y.Z` → tag → push**。tag 号必须是第 3 步占到的那个。
    - **land 必须在 commit 之后、tag 之前**：land 会把当前 HEAD 记进注册表的「tag 提交」列。顺序反了（先 land 再 commit），记下的就是改动**之前**的提交，事后反查"这次发版对应哪段代码"会指错。
    - 已经打了 tag 才发现顺序反了：`land vX.Y.Z --at vX.Y.Z` 把登记改到 tag 实际指向的提交；脚本会提示两者不一致。
+9. **只有全部通过后才合并回主线**：合并用 squash（`git merge --squash`），一个意图一个提交，同步写 CHANGELOG 与版本号。合并后主线上的每个提交，都应能一对一追溯到 `docs/versions/registry.md` 的一行。
+
+### 8.0 三条禁止（最容易犯，也最难事后发现）
+
+1. **禁止直接提交 main。** 任何改动（哪怕改一个错别字）都走分支。理由：直接提交 main 会让 tag、CHANGELOG、版本号三者与提交对不上，而事后**无法从历史里分辨哪些提交是"绕过去的"**。
+2. **禁止未占号就改动并打 tag。** 撞号会被别人抢走，改号时 `implemented/`、`changelog.md`、时间线、tag 四处都要改，代价远大于先花 30 秒占号。
+3. **禁止把"改动很小"当作跳步的理由。** 「改个超时时间」「加个环境变量」「更新 README」全部按流程走。过去真正的历史错乱，几乎都不是大改造成的。
 
 ### 8.1 变更同步清单（DoD——代码完成 ≠ 任务完成）
 
@@ -154,3 +167,16 @@
 > **没占到号就写完才发现**：补 `claim` 仍有效，只是失去提前发现撞号的好处；若号已被别人占走，**改号必须把 `implemented/`、`changelog.md`、时间线里的号一起改**，不要只改 tag。
 >
 > 展开版（为什么不用本地锁文件、多会话推荐姿势、TTL 与弃号、CI 细节）见 [`docs/versions/registry.md`](docs/versions/registry.md)——这里只留规则与命令，细节不重复。与本文冲突时以本文为准。
+
+### 8.3 流程门禁（hook 装了会自己拦）
+
+`init` 会把两个 hook 装进 `.git/hooks/`（也可手动 `./scripts/install-hooks.sh`）：
+
+| hook | 拦截什么 | 只在该场景放行的逃生口 |
+|------|---------|---------------------|
+| `pre-commit` | 在 `main`/`master` 上提交；提交信息里没有 `vX.Y.Z` | `ALLOW_MAIN_COMMIT=1 ./scripts/commit.sh -m "..."`（仅限**初始化仓库**、**回滚**、**纯 CI 修复**）；`ALLOW_NO_VERSION=1 ...`（确无版本号的杂项）——两种都必须在提交信息里写明原因 |
+| `pre-push` | 推送了未在 `docs/versions/registry.md` 登记的新 tag | `ALLOW_PUSH_DIRECT=1 git push ...`（应急，事后必须补登记 `version-claim.sh land <tag>`） |
+
+**为什么提交要用 `./scripts/commit.sh` 而不是 `git commit`**：pre-commit 执行时 git **还没**把本次消息写进 `COMMIT_EDITMSG`，而部分环境（实测包括某些沙箱化终端）连消息参数都不传给 hook。于是「提交信息必须带版本号」这条用 `git commit` 时拿不到消息，只能退化成提示——**或者更糟：读到上一次的旧消息而恒真，测试还全绿**。`commit.sh` 把消息写进暂存区的 `.doc-commit-msg`，hook 从索引读，这是唯一在所有环境都成立的信道。它同时拒绝 `--no-verify`。
+
+**hook 是本地防线，不是唯一防线**：它挡不住 `--no-verify`、挡不住别的机器、挡不住 CI 平台的网页直接编辑。所以 §8.1 的 DoD 仍是主判据，hook 只是让"忘了"这件事有个成本。CI 侧另有 `verify.yml` 跑同一套检查。

@@ -570,7 +570,11 @@ _vc_rc=0
   # 用仓库当前版本的脚本，不是 init 生成的那份（要验的是待发的改动）
   cp "$SKILLS_DIR/eng-doc-system/assets/doc-kit/_root/scripts/version-claim.sh.tpl" scripts/version-claim.sh
   chmod +x scripts/version-claim.sh
-  git add -A >/dev/null 2>&1 && git commit -qm init >/dev/null 2>&1
+  # 这个仓库是门禁装好之后的"初始化"场景：main 上还没有任何提交，
+  # 必须走 ALLOW_MAIN_COMMIT=1 这个逃生口——正是 AGENTS.md §8.3 写明的
+  # 三类例外之一（初始化仓库）。不加就直接被 pre-commit 拒，场景静默失败。
+  git add -A >/dev/null 2>&1 && ALLOW_MAIN_COMMIT=1 ALLOW_NO_VERSION=1 \
+    git commit -qm init >/dev/null 2>&1
   git branch -m main >/dev/null 2>&1
   git push -q -u origin main >/dev/null 2>&1 || exit 1
 
@@ -714,11 +718,20 @@ for pair in full:yes full:no lite:yes lite:no; do
   mkdir -p "$d"
   python3 "$INIT" "$d" --name 演示 --mode "$m" --ui "$u" >/dev/null 2>&1 || fail "计数用 init 失败（$m/$u）"
   actual="$(find "$d" -type f | wc -l | tr -d ' ')"
-  # 从 README 表格里抽出对应行声明的数字
-  if [ "$m" = "full" ] && [ "$u" = "yes" ]; then claimed=70
-  elif [ "$m" = "full" ] && [ "$u" = "no" ]; then claimed=56
-  elif [ "$m" = "lite" ] && [ "$u" = "yes" ]; then claimed=49
-  else claimed=39
+  # 从 README 表格里**实际读出**声明的数字。
+  # 早先这里是把 70/56/49/39 写死在脚本里的：于是"改模板忘了改 README"这件事
+  # 根本抓不到——脚本只是拿自己跟自己对账，比的是两处硬编码是否相同。
+  # 门禁的自检对象必须是**被测文档**，不能是门禁自己抄的一份副本。
+  if [ "$m" = "full" ] && [ "$u" = "yes" ]; then row_pat='`full`（默认）'
+  elif [ "$m" = "full" ]; then row_pat='`full` | 否'
+  elif [ "$u" = "yes" ]; then row_pat='`lite` | 是'
+  else row_pat='`lite` | 否'
+  fi
+  claimed="$(grep -F "$row_pat" "$REPO_ROOT/README.md" 2>/dev/null \
+    | head -1 | tr '|' '\n' | sed -n '4p' | tr -cd '0-9')"
+  if [ -z "$claimed" ]; then
+    fail "README 的文件数表里找不到 $m/$u 这一行（表格格式变了？）"
+    continue
   fi
   if [ "$actual" = "$claimed" ]; then
     ok "README 声称 $m/$u 生成 ${claimed} 个文件，实测一致"
@@ -972,6 +985,16 @@ PY
     ok "CI 调用单文件导出回归测试"
   else
     fail "CI 未调用 scripts/test-portable.sh（导出结构的守信检查会失去门禁）"
+  fi
+  # 流程门禁的回归必须在 CI 里跑：hook 只在本地 git 上生效，而 CI 是唯一
+  # 「换一台机器、换一个 git 版本」的地方——本地绿、别处装不上，只有 CI 发现得了。
+  # 必须匹配 `run:` 行，不能只 grep 文件名——注释里提到它也算命中，
+  # 这样"CI 里其实没跑"会被判成绿（实测过：把 run 改成 echo skip 仍通过）。
+  if [ -x "$REPO_ROOT/scripts/test-hooks.sh" ] \
+     && grep -Eq '^[[:space:]]*run:.*test-hooks\.sh' "$REPO_ROOT/.github/workflows/verify.yml"; then
+    ok "CI 调用流程门禁回归测试"
+  else
+    fail "CI 未调用 scripts/test-hooks.sh（门禁装不上/拦不住时会无人察觉）"
   fi
 
   # 宿主落点三处一致：install.sh 的 dest_root() / 矩阵文档 / 测试断言。

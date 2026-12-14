@@ -41,9 +41,18 @@ echo "== 2. combined 导出的结构与诚实性 =="
 bash "$SRC/scripts/portable.sh" code-review --out "$T/c" >"$T/c.log" 2>&1; chk 0 $? "导出 rc=0"
 exists "$T/c/code-review.md" "产出 code-review.md"
 has "portable.sh 导出：code-review@" "$T/c/code-review.md" "带来源与版本文档头"
-# H1 只能有 3 个：主体 + 附录 A + 附录 B
-h1="$(grep -c '^# ' "$T/c/code-review.md")"
-chk 3 "$h1" "H1 恰好 3 个（主体 + 两个附录）"
+# H1 只能有 3 个：主体 + 附录 A + 附录 B。
+# **必须排除围栏代码块内的 `#`**：shell 注释以 `#` 开头，`grep '^# '` 会把它们
+# 全数成标题——实测多算出 7 个，于是这条断言在实现完全正确时也恒红。
+# 断言口径必须与实现口径一致，否则红的是测试本身。
+h1="$(awk '
+  /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+  !fence && /^# / { n++ }
+  END { print n + 0 }
+' "$T/c/code-review.md")"
+chk 3 "$h1" "H1 恰好 3 个（主体 + 两个附录，不计代码块内）"
+# 反向：代码块内的 `# 注释` 必须原样保留，不能被降级成标题
+has '^# 1\. 这段时间基线动过哪些文件' "$T/c/code-review.md" "代码块内的 # 注释未被误降级"
 # references 内联后不得残留同级 H1
 has '^## A1\. ' "$T/c/code-review.md" "附录 A 章节用 H2"
 # 诚实性：assets 必须被明写为未内联

@@ -163,7 +163,8 @@ flowchart TD
 
 - **输入**：S6 已完成的本地改动 + 本轮关联文档（PRD/设计/测试/计划等的同步修改）。
 - **动作**：
-  1. **提交**：`git add` 本轮全部相关文件 → `git commit`，提交信息遵循 Conventional Commits（`docs:` / `feat:` / `fix:` 等），一句话说清"改了什么 + 为什么"。
+  1. **提交**：`git add` 本轮全部相关文件 → **`./scripts/commit.sh -m "<type>(<scope>): 改了什么 + 为什么（vX.Y.Z）"`**，提交信息遵循 Conventional Commits（`docs:` / `feat:` / `fix:` 等）。
+     > **为什么不用 `git commit -m`**：pre-commit 执行时 git 还没把本次消息写进 `COMMIT_EDITMSG`，部分环境甚至不把消息传给 hook。于是门禁里「提交信息必须带版本号」这条，用 `git commit` 时会读不到消息——轻则退化成提示，重则**读到上一次的旧消息而恒真**（看着在管，其实没管）。`commit.sh` 把消息写进暂存区的 `.doc-commit-msg`，hook 从索引读，这才是所有环境都成立的信道；它还拒绝 `--no-verify`。
      > **并行会话共用同一工作区时不要 `git add -A`**：它会把别人正在改的文件一起卷进你的 commit。按路径显式添加（`git add docs/prd/01-xxx.md src/login/`），或干脆各用一个 worktree。
   2. **登记落地**：`./scripts/version-claim.sh land vX.Y.Z`，把注册表那行标为 `landed` 并记下本次发版对应的提交。
      > **顺序不能反**：必须在**第 1 步提交之后、打 tag 之前**跑 land。先 land 再 commit，注册表记的就是改动**之前**那个提交，事后从注册表反查"这次发版对应哪段代码"会指错。

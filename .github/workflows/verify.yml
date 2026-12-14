@@ -93,6 +93,13 @@ jobs:
       - name: 单文件导出回归（portable.sh）
         run: ./scripts/test-portable.sh
 
+      # 流程门禁是把「AGENTS.md 写强制」变成「真的强制」的唯一手段。它的失效方式
+      # 最隐蔽：**装了但什么都没拦**（可执行位、shebang、放错位置的 exit 0），
+      # 表现都是"提交照常成功"，人只会以为这条规则本来就不强制。
+      # 所以测试断言成对写：该拒的必须拒、该放的必须放。
+      - name: 流程门禁回归（hook 装得上、拦得住、放得对）
+        run: ./scripts/test-hooks.sh
+
       - name: 端到端生成验证（full 模式）
         run: |
           set -euo pipefail

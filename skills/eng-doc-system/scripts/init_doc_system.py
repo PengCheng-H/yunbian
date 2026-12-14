@@ -32,7 +32,10 @@ import datetime
 import json
 import posixpath
 import re
+import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
@@ -283,6 +286,62 @@ def fix_exec_bit(path: Path, dst_rel: str, repaired: list[str]) -> None:
         return
     path.chmod(mode_bits | 0o111)
     repaired.append(dst_rel)
+
+
+def install_git_hooks(target: Path, installed: list[str], skipped: list[str]) -> None:
+    """把流程门禁 hook 装进目标仓库的 .git/hooks/（幂等，可重复运行）。
+
+    为什么由生成器来装：`AGENTS.md` 里写的是「强制，不是建议」，但**文档没有执行力**。
+    实测在生成后的项目里 `git commit -m "直接改 main"` 一路畅通——规则全靠 agent 自觉，
+    而 agent 换一个会话就忘了。hook 是唯一能让「忘了」产生成本的东西。
+
+    三处刻意保守：
+    - 目标不是 git 仓库则跳过（不是错误：有人先建文档再 git init）。
+    - 已有**非本工具安装**的 hook 不覆盖，先备份成 `<hook>.bak.<时间戳>`——
+      别人写的 hook 可能做着别的事，悄悄盖掉等于删人家的代码。
+    - 只写两个薄壳（`exec bash <root>/scripts/githook-gate.sh <stage>`），
+      规则集中在 `scripts/githook-gate.sh` 一处，升级骨架时跟着升。
+    """
+    mark = "# managed-by: install-hooks.sh (eng-doc-system)"
+    gate = target / "scripts" / "githook-gate.sh"
+    if not gate.is_file():
+        skipped.append(".git/hooks/pre-commit（缺少 scripts/githook-gate.sh）")
+        return
+    if not (target / ".git").exists():
+        # worktree 里 .git 是文件而不是目录，用 git 自己判断更稳。
+        probe = subprocess.run(["git", "-C", str(target), "rev-parse", "--git-common-dir"],
+                               capture_output=True, text=True)
+        if probe.returncode != 0:
+            skipped.append(".git/hooks/（目标不是 git 仓库）")
+            return
+        hooks_dir = Path(probe.stdout.strip())
+        if not hooks_dir.is_absolute():
+            hooks_dir = target / hooks_dir
+        hooks_dir = hooks_dir / "hooks"
+    else:
+        hooks_dir = target / ".git" / "hooks"
+
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    for stage in ("pre-commit", "pre-push"):
+        dst = hooks_dir / stage
+        if dst.exists():
+            body = dst.read_text(encoding="utf-8", errors="replace")
+            if mark not in body:
+                bak = dst.with_name(f"{stage}.bak.{stamp}")
+                shutil.copy2(dst, bak)
+                print(f"  ! .git/hooks/{stage} 已存在且非本工具安装，已备份到 {bak.name}",
+                      file=sys.stderr)
+        dst.write_text(
+            "#!/usr/bin/env bash\n"
+            f"{mark}\n"
+            "# 真实逻辑在 scripts/githook-gate.sh——升级骨架时自动跟着升级。\n"
+            'root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0\n'
+            f'exec bash "$root/scripts/githook-gate.sh" {stage} "$@"\n',
+            encoding="utf-8",
+        )
+        dst.chmod(0o755)
+        installed.append(f".git/hooks/{stage}")
 
 
 def prune_stale_outputs(target: Path, absent: tuple[str, ...], pruned: list[str],
@@ -756,6 +815,9 @@ def main() -> int:
                          ".doc-system-backup-<时间戳>/，覆盖已填内容不可逆）")
     ap.add_argument("--no-claude", action="store_true",
                     help="不生成 CLAUDE.md 指针文件（默认生成：Claude Code 只读 CLAUDE.md，不读 AGENTS.md）")
+    ap.add_argument("--no-hooks", action="store_true",
+                    help="不安装流程门禁 git hook（默认安装：AGENTS.md §8 写的是强制，"
+                         "而文档本身没有执行力，直接提交 main 不会被拦）")
     ap.add_argument("--audit", action="store_true",
                     help="只读摸底：扫描既有文档/代码并输出盘点表草稿，不写任何文件")
     args = ap.parse_args()
@@ -823,6 +885,7 @@ def main() -> int:
 
     name = args.name.strip() if args.name else target.name
     created, kept, skipped, repaired, pruned = [], [], [], [], []
+    hooks_installed, hooks_skipped = [], []
 
     # 上一轮的参数：清理陈旧产物时要拿它渲染比对（用本轮参数永远比不相等）。
     old_mode, old_ui = "full", True
@@ -934,6 +997,11 @@ def main() -> int:
     prune_stale_outputs(target, absent_outputs(args.mode, args.ui), pruned,
                         old_mode=old_mode, old_ui=old_ui)
 
+    # 流程门禁：文档里写「强制」不等于强制。装在写台账之前——hook 装不上时，
+    # 台账里「已接入」的状态就说不清是哪种接入。
+    if not args.no_hooks:
+        install_git_hooks(target, hooks_installed, hooks_skipped)
+
     write_manifest(target, name, args.mode, created, kept, force=args.force, ui=args.ui)
 
     print(f"工程文档体系已生成到: {target}")
@@ -964,6 +1032,14 @@ def main() -> int:
         print(f"\n清掉 {len(pruned)} 项本模式不该有的陈旧产物（只删未改动的模板副本）:")
         for f in pruned:
             print(f"  - {f}")
+    if hooks_installed:
+        print(f"\n安装 {len(hooks_installed)} 个流程门禁 hook（AGENTS.md §8.3）:")
+        for f in hooks_installed:
+            print(f"  + {f}  → 在 main 上直接提交、提交信息无版本号、推送未登记 tag 都会被拒绝")
+        print("     应急逃生口见 AGENTS.md §8.3；卸载：./scripts/install-hooks.sh --remove")
+    for why in hooks_skipped:
+        print(f"\n跳过流程门禁 hook：{why}")
+        print("     hook 需要 git 仓库；git init 后跑 ./scripts/install-hooks.sh 补装。")
     print("\n下一步：")
     if kept:
         print("  0. ⚠️ 检测到既有文件（存量项目）：不要到此为止。先跑")
