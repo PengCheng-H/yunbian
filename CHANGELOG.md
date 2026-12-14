@@ -2,6 +2,32 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.56] - 2026-12-14
+
+- **修 `repo-v1.1.55` 的 CI 单平台红：`test-install-remote.sh` 依赖了 `timeout` 命令，而 macOS 没有它。**
+
+### 症状与成因
+
+`ubuntu-latest` 绿、`macos-latest` 红，9 条断言集体报「**期望 2，实际 127**」。
+
+127 = `command not found`。测试里第二组用 `timeout 5 bash "$SUT" ...` 限制单条用例的等待时间，而 **GNU `timeout` 是 coreutils 才有的，macOS 自带系统里没有**（装了 brew coreutils 才有 `gtimeout`）。我本地因为 brew 装了 coreutils 所以是绿的。
+
+这是「本地绿、CI 红」最典型的一类成因：**测试依赖了本机软环境**，而这类失败与代码逻辑毫无关系——被测脚本本身完全正常，坏的是测试的装置。
+
+### 修法
+
+自建保护，三档降级：`timeout` → `gtimeout` → 「后台跑 + 3 秒后 kill」的 shell 兜底。三种环境都不需要装任何东西。
+
+### 验证
+
+- 本地正常跑：43 条全绿。
+- **构造「无 timeout」环境复现 CI 现场**：把 PATH 指向一个只软链了必需工具、**故意不含 timeout** 的目录，再跑 → 43 条全绿，且确认 `command -v timeout` 在该 PATH 下确实不存在。这是这一轮真正有效的验证：不是等 CI 告诉我，而是本地先把失败条件做出来。
+- 顺带全仓扫了一遍同类隐患（`gseq` / `gsed` / `readlink -f` / `sed -i` / `date -d` / `stat -c` / `md5sum` 等 GNU-only 用法）——其余脚本均未使用。
+
+### 教训（记入 AGENTS.md 的纪律之外，这条是关于**测试装置**的）
+
+`verify.yml` 双平台（ubuntu + macos）的价值不在覆盖两种 bash，而在**覆盖两套系统工具**。凡是测试里出现 `timeout`、`sed -i`、`date -d`、`readlink -f` 这类 GNU 专有形态，就必然只在一个平台绿。**写测试时问一句「这条命令 macOS 自带吗」，比事后看 CI 红快得多。**
+
 ## [repo-v1.1.55] - 2026-12-14
 
 - **新增 `install-remote.sh`：不用 clone 仓库，一条 `curl | bash` 装完。** 这是安装漏斗的最前端——此前 README 只教 `git clone` + `install.sh`，而市场、群聊、文章里点进来的人没有仓库，让他先 clone 再 cd 就是流失点。

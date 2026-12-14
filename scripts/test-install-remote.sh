@@ -45,7 +45,33 @@ else echo "  ✗ 缺可执行位：chmod +x scripts/install-remote.sh"; fail=$((
 
 echo "== 2. 参数错误一律 rc=2，且在联网之前拒绝 =="
 # 每条都限定 5 秒：若因「没提前校验」而走到网络，会超时而不是秒回，测得到区别。
-run_args() { ( cd "$T" && timeout 5 bash "$SUT" "$@" ); }
+#
+# ⚠ 不能直接用 `timeout`：**macOS 没有 GNU timeout**（只有装了 coreutils 才有
+#   gtimeout）。CI 的 macos-latest 上 `timeout` 返回 127 command not found，
+#   于是这一组 9 条断言全报「期望 2，实际 127」——而本地 macOS 因为 brew 装了
+#   coreutils 反而绿。**这正是「本地绿、CI 红」最典型的成因：测试依赖了本机软环境。**
+#   改为自建保护：有 timeout/gtimeout 就用，都没有就用 shell 自带的后台+kill 兜住。
+if command -v timeout >/dev/null 2>&1; then _TO="timeout 5"
+elif command -v gtimeout >/dev/null 2>&1; then _TO="gtimeout 5"
+else _TO=""; fi
+
+run_args() {
+  if [ -n "$_TO" ]; then
+    ( cd "$T" && $_TO bash "$SUT" "$@" )
+  else
+    # 没有 timeout 可用时的兜底：后台跑 + 3 秒后 kill。
+    # 之所以给 3 秒而不是 5 秒：参数错误本应立即返回，需要 kill 就说明校验跑到了网络，
+    # 这里只是为了让测试别挂死，不是在测性能。
+    ( cd "$T" && bash "$SUT" "$@" ) &
+    local pid=$!
+    ( sleep 3; kill -9 "$pid" 2>/dev/null ) &
+    local killer=$!
+    wait "$pid"; local rc=$?
+    kill "$killer" 2>/dev/null
+    wait "$killer" 2>/dev/null
+    return $rc
+  fi
+}
 run_args --host >"$T/a1.log" 2>&1; chk 2 $? "--host 缺参数"
 has "需要参数" "$T/a1.log" "错误信息说明缺参数"
 run_args --skill >"$T/a2.log" 2>&1; chk 2 $? "--skill 缺参数"
