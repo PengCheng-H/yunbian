@@ -113,6 +113,14 @@ jobs:
       - name: 打包脚本回归（zip 顶层形态、必需文件、体检拦截）
         run: ./scripts/test-pack-skill.sh
 
+      # 展示名是市场卡面上的大标题，决定别人点不点进来。它天然被写在三处
+      # （SKILL.md metadata / marketplace.json / 提交到平台时手填），三处各自
+      # 演化必然漂移——同一个 skill 在 Claude 和 WorkBuddy 里变成两个人设。
+      # verify.sh §5b 里有断言，但「正常态不报警」证明不了它会红，
+      # 所以这里注入四种缺陷，确认每种都能被点名。
+      - name: 展示名同源回归（漂移、缺中英名、缺 displayName 必须点名）
+        run: ./scripts/test-display-name.sh
+
       - name: 端到端生成验证（full 模式）
         run: |
           set -euo pipefail

@@ -2,6 +2,26 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.49] - 2026-12-14
+
+- **给 7 个 skill 定了「市场卡面大标题」（展示名），并把展示名做成单一真源 + 门禁。** 起因是用户问「上架各个平台时显示的国际化/本地化名称，怎么弄醒目、一点就通、容易吸引人点进来」。查证后发现一个必须先讲清的事实：**Agent Skills 开放标准里根本没有 `display_name` 字段**（只有 `name`/`description`/`license`/`compatibility`/`metadata`/`allowed-tools` 六个），而 `name` 受硬约束必须是 ASCII kebab-case——**中文展示名不可能靠 `name` 实现**（改了 Claude/Codex/Gemini/Cursor 全部拒绝加载）。所以展示名必须**按渠道分头处理，不存在一处写完全生效**：
+
+  | 渠道 | 从哪读展示名 | 本仓库怎么管 |
+  |---|---|---|
+  | Claude 插件市场 | `marketplace.json` 的 `displayName`（官方字段，可含空格与中文，省略回退 `name`） | ✅ 已写，自动生效 |
+  | WorkBuddy / 腾讯 SkillHub | 平台侧 `display_name_zh`/`display_name_en`（**不读 SKILL.md**） | 提交时手填，值从这里抄 |
+  | skills.sh | 卡片标题**直接显示 `name`**，中文无效 | 只能靠 `description` 中文首句 |
+  | 本地安装列表 | 读 `name`（实测本地副本无 `_meta.json`） | 同上 |
+
+- **命名按 121 条 WorkBuddy 市场实测数据定的口径**：高安装量（>10000）的 65 条名字字符数**中位数 9、均值 9.2**，结构是**「对象 + 动作」**（`Excel 表格处理` 140 万、`PPT 演示文稿` 125 万、`Word 文档处理` 106 万），中文名**都不带品牌前缀**，括号补充仅 3 例。最终取 4–6 字的品类直白型，**7 个名字已核对 121 条现有条目无重名**：代码审查 / 文档体检 / 研发流程总纲 / 环境提升线路 / 并行工作区 / 幂等发版 / 界面基线。
+- **单一真源：7 个 `SKILL.md` 的 `metadata` 加 `display_name_zh` / `display_name_en` / `tagline_zh` / `tagline_en`。** `metadata` 是标准明确允许的任意键值对，无副作用。以后上架任何平台照抄即可，不用重新起名，也不会出现「同一个 skill 在两个平台叫两个名字」。
+- **`marketplace.json` 7 个条目加 `displayName`（中文）**，用官方 `claude plugin validate .` 实测 `✔ Validation passed`。**顺带修掉校验器给出的 6 条建议**：7 个 skill README 都缺「一行装我」的安装命令（`/plugin install <name> --marketplace PengCheng-H/yunbian`），已在「上手」节补齐；README 标题也从 `# code-review` 改为 `# code-review（代码审查）`——纯英文标题一眼看不出是干嘛的。
+- **防退化：`verify.sh` §5b 新增「展示名同源」断言**（marketplace 的 `displayName` 必须与 `SKILL.md` 的 `display_name_zh` 逐字一致；缺任一侧都算错，缺了会静默回退成英文 `name`）。自带极简 frontmatter 读取，**不引入 PyYAML**——本仓库卖点是零第三方依赖，门禁自己更不能靠 `pip install`。
+- **新增 `scripts/test-display-name.sh`（25 条断言），已接入 CI 与 `verify.sh`**：用临时假仓库注入四种缺陷（两处漂移 / 缺 `display_name_zh` / 缺 `display_name_en` / 缺 `displayName`），逐一确认断言点名报错，外加真仓库 7×2 的中英名齐全检查。**四种注入全部被捕获。**
+- **写这个测试时踩到两个"抽段即失真"的坑，都值得记下来**：
+  - **`fail()` 在 `verify.sh` 里只累加计数、不改退出码**（退出码由文件末尾统一按 `FAIL` 决定）。我抽段时只复刻了 `fail()` 而没复刻「累加一次」这层，于是四条注入变成**报了红却 `rc=0`**——假绿。修法是 runner 里 `fail()` 必须同时累加。
+  - **抽段抽多了**：一开始整段抄 `# 5b.`，而后半截是 `pack-skill.sh` 的检查，它会**真的打一个 zip**，在假仓库上必然失败，于是 runner 恒 `rc=1`、正常态被判红。改为只锚 `echo "== 市场分发资产 =="` 到它对应 `if` 的闭合 `fi`。**抽段的结束锚点绝不能写死注释措辞**——上一轮 `test-tag-lineage.sh` 就是锚了 `# 5. 模板内部链接`，一改标题就抓到文件尾。
+
 ## [repo-v1.1.48] - 2026-12-14
 
 - **`eng-doc-system` 改名 `eng-workflow`（skill 2.0.0，BREAKING），并把"总入口"的触发面收窄成路由层。** 起因是回答「skill 命名是否是中文语境下的检索条件、让人一眼知道干嘛」这个问题时发现：`name` 受开放标准硬约束必须是 ASCII kebab-case（`^[a-z0-9]+(-[a-z0-9]+)*$`），改成中文会让 Claude/Codex/Gemini/Cursor 全部拒绝加载——所以"一眼看懂"只能靠中文标题与 `description`，这一层本来就做到了。**真正的问题是名字的字面与实际职责错位**：`eng-doc-system` 字面是"工程文档系统"，实际却是仓库任何改动的流程总纲（S0–S10 工序、四道门禁、阶段技能路由、版本号抢占），文档体系只是其产物之一。用户说「加个接口」「把超时改成 30 秒」时，看名字绝不会想到它。

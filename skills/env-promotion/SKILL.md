@@ -2,8 +2,13 @@
 name: env-promotion
 description: 环境提升线路规范：定义开发、测试、预发、生产之间的分支拓扑与代码提升路径，覆盖合并方向、提升准入条件、环境签核、回灌规则与热修旁路。触发：分支模型、GitFlow、trunk-based、develop、release 分支、测试分支、预发环境、环境提升、分支合并线路、代码怎么上生产、hotfix 回灌、多环境部署分支。命中上述触发词必须先加载本 skill，不得只凭项目规则摘要或既有经验跳过。
 metadata:
-  version: 1.0.1
+  version: 1.0.2
   agent_created: true
+  # 展示名真源，见 code-review/SKILL.md 里的长注释（各平台从哪读的不一样）。
+  display_name_zh: 环境提升线路
+  display_name_en: Env Promotion
+  tagline_zh: 开发→测试→预发→生产谁往哪合、热修要不要回灌，一张图说清
+  tagline_en: Branch topology and promotion rules from dev to production
 ---
 
 # 环境提升线路（Environment Promotion）

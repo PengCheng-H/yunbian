@@ -1,4 +1,4 @@
-# eng-workflow
+# eng-workflow（研发流程总纲）
 
 给软件项目建立**工程文档体系 + 人机协同交付流水线**的 skill。同时是**任何要改动仓库内容的诉求的总入口**——这是它与其他六个 skill 最不一样的地方。
 
@@ -57,7 +57,9 @@
 ## 上手
 
 ```bash
-# 装到用户级
+# 装到用户级（三选一）
+/plugin install eng-workflow --marketplace PengCheng-H/yunbian   # Claude Code，一行装完
+npx skills add PengCheng-H/yunbian
 ./scripts/install.sh eng-workflow --host workbuddy
 
 # 在目标项目里初始化（full = 完整体系，lite = 精简）

@@ -1,4 +1,4 @@
-# release-ops
+# release-ops（幂等发版）
 
 发版操作 skill。把「发一次版」从一串手写 git 命令变成**可重复执行、有仲裁、能回滚**的工程动作。
 
@@ -25,6 +25,16 @@
 | 发版记录模板 | `assets/CHANGELOG-条目.tpl` | 标题、变更、影响、验证、回滚点 |
 
 ## 上手
+
+先装：
+
+```bash
+/plugin install release-ops --marketplace PengCheng-H/yunbian   # Claude Code，一行装完
+npx skills add PengCheng-H/yunbian
+./scripts/install.sh release-ops --host workbuddy
+```
+
+再发版：
 
 ```bash
 ./scripts/release.sh repo-vX.Y.Z --dry-run   # 先看计划

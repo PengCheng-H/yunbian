@@ -4,6 +4,13 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [2.0.1] - 2026-12-14
+
+### Changed
+
+- **加展示名字段（`metadata.display_name_zh` / `display_name_en` / `tagline_zh` / `tagline_en`），作为各市场上架时的单一真源。** 背景：Agent Skills 开放标准里没有 `display_name`，`name` 又强制 ASCII kebab-case，所以中文展示名不可能靠 `name` 实现，只能按渠道分头处理。本 skill 的展示名定为「研发流程总纲」，按 121 条 WorkBuddy 市场条目实测的高安装量规律取的（对象+动作、4–6 字、不带品牌前缀、无重名）。上架 WorkBuddy / 腾讯 SkillHub 时直接抄这些值，不要另起名字。
+- README 标题加中文名（`# eng-workflow（研发流程总纲）`），并在「上手」节补一行市场安装命令——纯英文标题与缺失的安装行都会降低转化。
+
 ## [2.0.0] - 2026-12-14
 
 ### BREAKING：改名 eng-doc-system → eng-workflow，并收窄触发面

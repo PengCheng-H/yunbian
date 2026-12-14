@@ -1,4 +1,4 @@
-# doc-audit
+# doc-audit（文档体检）
 
 文档体系审查 skill。把「文档与仓库实际已经脱钩」这类**看不见的腐化**变成可按判据执行、结论可复现、缺陷可归因的工序。
 
@@ -36,6 +36,7 @@
 ## 上手
 
 ```bash
+/plugin install doc-audit --marketplace PengCheng-H/yunbian   # Claude Code
 npx skills add PengCheng-H/yunbian            # 或
 ./scripts/install.sh doc-audit --host workbuddy
 

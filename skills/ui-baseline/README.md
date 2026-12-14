@@ -1,4 +1,4 @@
-# ui-baseline
+# ui-baseline（界面基线）
 
 界面基线 skill。把「截一张图当证据」升级为**可复现的量测工序**。
 
@@ -30,6 +30,7 @@
 ## 上手
 
 ```bash
+/plugin install ui-baseline --marketplace PengCheng-H/yunbian   # Claude Code
 npx skills add PengCheng-H/yunbian
 ./scripts/install.sh ui-baseline --host workbuddy
 ```

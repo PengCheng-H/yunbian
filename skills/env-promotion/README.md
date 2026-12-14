@@ -1,4 +1,4 @@
-# env-promotion
+# env-promotion（环境提升线路）
 
 环境提升线路 skill。把「代码从任务分支走到生产」画成一条**有方向、有准入、有回灌**的线路。
 
@@ -27,6 +27,7 @@
 ## 上手
 
 ```bash
+/plugin install env-promotion --marketplace PengCheng-H/yunbian   # Claude Code
 npx skills add PengCheng-H/yunbian
 ./scripts/install.sh env-promotion --host workbuddy
 ```

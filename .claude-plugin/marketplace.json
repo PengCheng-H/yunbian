@@ -7,6 +7,7 @@
   "plugins": [
     {
       "name": "code-review",
+      "displayName": "代码审查",
       "source": "./skills/code-review",
       "description": "代码审查方法：审查分级、分层清单、审查触角、合并语义冲突、留痕与门禁联动、反模式。",
       "category": "workflow",
@@ -18,6 +19,7 @@
     },
     {
       "name": "doc-audit",
+      "displayName": "文档体检",
       "source": "./skills/doc-audit",
       "description": "文档体系审查工序：判据先行、结构与规模扫描、断链归因、号段与版本治理核对、结论分级与留痕。",
       "category": "workflow",
@@ -29,6 +31,7 @@
     },
     {
       "name": "eng-workflow",
+      "displayName": "研发流程总纲",
       "source": "./skills/eng-workflow",
       "description": "为软件项目建立工程文档体系与人机协同交付流水线，并作为【任何落地改动】的总入口：单一真源、AGENTS 边界、S0–S10 工序、阶段技能注册表（何时调用/安装其他 skill，含分支拓扑与环境提升线路的落点）、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。",
       "category": "workflow",
@@ -40,6 +43,7 @@
     },
     {
       "name": "env-promotion",
+      "displayName": "环境提升线路",
       "source": "./skills/env-promotion",
       "description": "环境提升线路规范：定义开发、测试、预发、生产之间的分支拓扑与代码提升路径，覆盖合并方向、提升准入条件、环境签核、回灌规则与热修旁路。",
       "category": "workflow",
@@ -51,6 +55,7 @@
     },
     {
       "name": "parallel-work",
+      "displayName": "并行工作区",
       "source": "./skills/parallel-work",
       "description": "多分支与并行会话工作区规范：为同一仓库的多个任务建立独立分支与 git worktree，覆盖分支命名、任务↔分支↔worktree 台账、端口与本地资源隔离、tag 落点校验、同步合并、会话交接与清理。",
       "category": "workflow",
@@ -62,6 +67,7 @@
     },
     {
       "name": "release-ops",
+      "displayName": "幂等发版",
       "source": "./skills/release-ops",
       "description": "工程发版操作：幂等打 tag、推分支、版本号抢占、号段登记、变更单、回滚决策、灰度放量。",
       "category": "workflow",
@@ -73,6 +79,7 @@
     },
     {
       "name": "ui-baseline",
+      "displayName": "界面基线",
       "source": "./skills/ui-baseline",
       "description": "界面基线截图与量测工序：多端启动、强制视口、截图与数值同源、命名归档、基线 dif。",
       "category": "workflow",

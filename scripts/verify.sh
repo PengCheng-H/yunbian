@@ -486,8 +486,66 @@ for nm, e in entries.items():
     elif not os.path.isfile(os.path.join(path, "SKILL.md")):
         print(f"  ✗ {nm}: {src} 里没有 SKILL.md，装上也加载不到"); bad += 1
 
+# --- 展示名一致性（displayName 与 SKILL.md metadata 必须同源）---
+# 为什么进门禁：展示名是「市场卡面上的大标题」，它决定别人点不点进来。
+# 而它天然会被写在三处（SKILL.md metadata / marketplace.json / 提交到平台时手填），
+# 三处各自演化必然漂移——用户在 Claude 里看到「代码审查」、在 WorkBuddy 里
+# 看到另一个名字，同一个 skill 变成两个人设。所以口径是：
+#   SKILL.md metadata.display_name_zh 是**单一真源**，marketplace.json 的 displayName
+#   必须与它逐字相同；缺任何一侧都算错（缺了就会回退显示英文 name）。
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import re as _re
+
+def _frontmatter_value(skill_md, key):
+    """从 SKILL.md 的 frontmatter 里读一个顶层或 metadata 下的标量键。
+    手写极简 YAML 读取，不引入 PyYAML——本仓库的卖点是零第三方依赖，
+    门禁自己更不能靠 pip install。只取 `key: value` 单行标量，够用。"""
+    try:
+        text = open(skill_md, encoding="utf-8").read()
+    except OSError:
+        return None
+    m = _re.match(r"^---\n(.*?)\n---\n", text, _re.S)
+    if not m:
+        return None
+    body = m.group(1)
+    hit = _re.search(rf"^\s*{_re.escape(key)}\s*:\s*(.+?)\s*$", body, _re.M)
+    if not hit:
+        return None
+    v = hit.group(1).strip()
+    # 去掉可能的引号包裹
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        v = v[1:-1]
+    return v or None
+
+_zh_missing, _en_missing, _mismatch = [], [], []
+for nm, e in entries.items():
+    skill_md = os.path.join(skills_dir, nm, "SKILL.md")
+    if not os.path.isfile(skill_md):
+        continue
+    zh = _frontmatter_value(skill_md, "display_name_zh")
+    en = _frontmatter_value(skill_md, "display_name_en")
+    if not zh:
+        _zh_missing.append(nm)
+    if not en:
+        _en_missing.append(nm)
+    mk_dn = e.get("displayName")
+    if not mk_dn:
+        _mismatch.append(f"{nm}: marketplace.json 缺 displayName（会回退显示英文 name）")
+    elif not zh:
+        _mismatch.append(f"{nm}: marketplace 有 displayName={mk_dn!r} 但 SKILL.md 缺 display_name_zh，无从核对")
+    elif mk_dn != zh:
+        _mismatch.append(f"{nm}: displayName={mk_dn!r} ≠ SKILL.md display_name_zh={zh!r}（两处漂移，以 SKILL.md 为准）")
+
+if _zh_missing:
+    print(f"  ✗ 以下 skill 的 SKILL.md 缺 display_name_zh（市场卡片将没有中文标题）：{'、'.join(sorted(_zh_missing))}"); bad += 1
+if _en_missing:
+    print(f"  ✗ 以下 skill 的 SKILL.md 缺 display_name_en（英文市场无标题）：{'、'.join(sorted(_en_missing))}"); bad += 1
+for msg in _mismatch:
+    print(f"  ✗ {msg}"); bad += 1
+
 if bad == 0:
     print(f"  ✓ marketplace.json 合法，{len(entries)} 个条目与 skills/ 一一对应，source 全部可达")
+    print(f"  ✓ 展示名同源：{len(entries)} 个 displayName 与 SKILL.md metadata.display_name_zh 逐字一致")
 sys.exit(1 if bad else 0)
 PY
 )" || FAIL=$((FAIL+1))

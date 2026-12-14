@@ -1,4 +1,4 @@
-# parallel-work
+# parallel-work（并行工作区）
 
 并行工作区 skill。把「一个任务 = 一条短命分支 + 一个独立 worktree + 一条本地台账」变成可执行动作。
 
@@ -26,6 +26,16 @@
 | 台账与交接 | `references/coordination.md（台账与交接）+ references/branch-lifecycle.md（分支生命周期）` | 任务↔分支↔路径↔PR 对照、会话交接 |
 
 ## 上手
+
+先装：
+
+```bash
+/plugin install parallel-work --marketplace PengCheng-H/yunbian   # Claude Code，一行装完
+npx skills add PengCheng-H/yunbian
+./scripts/install.sh parallel-work --host workbuddy
+```
+
+再给任务开独立工作区：
 
 ```bash
 git worktree add ../myproject-task-b ../main -b feat/task-b

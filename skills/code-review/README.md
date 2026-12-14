@@ -1,4 +1,4 @@
-# code-review
+# code-review（代码审查）
 
 代码审查方法 skill。把「人必须确认」这一步从签字画押变成**可执行的清单 + 触角 + 留痕**。
 
@@ -28,6 +28,7 @@
 ## 上手
 
 ```bash
+/plugin install code-review --marketplace PengCheng-H/yunbian   # Claude Code
 npx skills add PengCheng-H/yunbian            # 或
 ./scripts/install.sh code-review --host workbuddy
 ```
