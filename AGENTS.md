@@ -124,10 +124,11 @@ feat/xxx ──PR──> 四道门禁 ──squash──> main ──release.sh�
 两个实现细节值得记住：
 
 - **浅克隆下必须跳过。** `merge-base --is-ancestor` 依赖完整历史，被 `--depth` 截断后会把**早在主线内的老 tag** 判成「不在 main 上」（§3.5 记过这个假象）。CI 的 checkout 默认 `fetch-depth: 1`，因此在 CI 上这条只输出一条说明。在假象上报警比不报更糟——人会顺着错误结论去改分支模型。
+- **CI 上一律跳过，不只是浅克隆时。** `repo-v1.1.44` 发布时实测：由 tag 触发的 CI 双平台齐红，报「刚打好的新 tag 不在 origin/main 祖先链上」。原因是那个 job 检出的是**该 tag 的快照**，其中 `origin/main` 还停在推送 tag 那一刻的状态（`main` 的 push 它还没看到），新 tag 于是成了"未来提交"；而且即便检出完整历史，单快照也**无权判断 tag 相对 main 的位置**。这条判断的正确产地是完整的本地仓库，CI 的职责是跑 `test-tag-lineage.sh` 验断言本身。
 - **基准取本地 `main` 与 `origin/main` 中较新的那个，不是无脑取远端。** `release.sh` 打完 tag 后如果还没跑 `push-main.sh`，本地已含该 tag、远端还停在上一版；此时拿远端当基准会把刚打好的 tag 判成「还没合回主线」。那是最危险的误报——它出现在发版的中间态，而人正忙着发版，最可能顺手把它关掉。
 - **只判 `repo-v*` 号段。** 别的号段（`docs-v*` 等）由各自规则管，一律套 main 祖先会误伤。
 
-回归测试：`./scripts/test-tag-lineage.sh`（已接入 CI 与 `verify.sh`）。
+回归测试：`./scripts/test-tag-lineage.sh`（17 条，已接入 CI 与 `verify.sh`）。
 
 ### 看得懂历史的两个提醒
 

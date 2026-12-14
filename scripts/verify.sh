@@ -252,6 +252,17 @@ fi
 # 在假象上报警比不报更糟——人会顺着错误结论去改分支模型。CI 的 checkout
 # 默认 fetch-depth:1，故 CI 上只给一条 ok 说明，本地非浅克隆时才严格判。
 #
+# CI 上一律跳过，理由比浅克隆更硬：**这条断言在 CI 里没有成立的前提**。
+# 实测过的真实事故（本版发布时就撞上了）：
+#   ① 由 tag 触发时，job 检出的是**该 tag 的快照**，其中 origin/main 还停在
+#      「推送 tag 那一刻」的远端状态——main 的 push 还没被这个 job 看到。
+#      于是**刚打好的新 tag** 相对它成了"未来提交"，被判成漂移，双平台齐红。
+#   ② 即便检出完整历史（actions/checkout 不总是浅克隆），这个 job 里也只有
+#      **一个快照**：它无权判断「tag 有没有合回 main」，因为那需要看 main 的现在。
+# 换句话说：这条判断的正确产地是**开发者的完整本地仓库**，不是 CI 的单快照。
+# CI 上的职责是跑 test-tag-lineage.sh（在临时仓库里造出完整拓扑来验断言本身），
+# 而不是拿自己的残缺视图去判真仓库。
+#
 # 基准取的是 **本地 main 或 origin/main 中较新的那个**，不是无脑取 origin/main。
 # 为什么：release.sh 打完 tag 之后如果还没跑 push-main.sh，本地 main 已含该 tag
 # 的提交、远端还停在上一版——此时拿 origin/main 当基准，会把刚打好的 tag 判成
@@ -259,7 +270,9 @@ fi
 # 而人正忙着发版，最可能顺手把它关掉。
 echo ""
 echo "== tag 与 main 的祖先关系 =="
-if [ "$BASE_SHALLOW" != "false" ]; then
+if [ "${CI:-}" = "true" ]; then
+  ok "CI 环境，跳过祖先关系判断（单快照无权判断 tag 相对 main 的位置；回归由 test-tag-lineage.sh 负责）"
+elif [ "$BASE_SHALLOW" != "false" ]; then
   ok "浅克隆，跳过祖先关系判断（历史不完整时该判断不可信，见 AGENTS.md §3.5）"
 else
   _main_ref=""
