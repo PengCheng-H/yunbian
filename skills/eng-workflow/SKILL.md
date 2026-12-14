@@ -2,7 +2,7 @@
 name: eng-workflow
 description: 为软件项目建立工程文档体系与人机协同交付流水线，并作为仓库任何改动的**流程总纲与路由层**：单一真源、AGENTS 边界、S0–S10 工序、阶段技能注册表、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。触发：建体系（补文档、梳理老项目文档、建文档规范、AGENTS.md、编排研发流程、定期审查）；或用户要求「按流程/走工序/该走哪一步/谁确认/门禁是什么」；或一次改动涉及多个 skill 的边界（既动文档又动代码、既发版又改环境）需要有人指定先后。**具体执行不归这里**：审代码走 code-review、发版与抢号走 release-ops、开分支与 worktree 走 parallel-work、环境提升线路走 env-promotion、查文档问题走 doc-audit——本 skill 只回答「这一步该谁做、放在哪个阶段、过没过门禁」。命中即加载，按 WORKFLOW.md 与 AGENTS.md 定工序，不允许跳过阶段直接提交 main。
 metadata:
-  version: 2.0.2
+  version: 2.0.3
   agent_created: true
   # 展示名真源，见 code-review/SKILL.md 里的长注释（各平台从哪读的不一样）。
   display_name_zh: 研发流程管理师

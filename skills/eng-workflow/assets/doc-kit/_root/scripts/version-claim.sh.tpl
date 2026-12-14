@@ -89,6 +89,54 @@ _strip_key() {
   printf '%s' "${k#v}"
 }
 
+# 查某个唯一键在 git 里是否有对应 tag。
+#
+# 为什么不能只查 `refs/tags/${key}`：项目可以在裸版本号上再叠一层预发布后缀
+# （`v0.4.0` → 实际 tag `v0.4.0-alpha.1`，见各自项目的 AGENTS.md §17 / tag 命名规则）。
+# 注册表的「版本」列被 verify 与 registry_versions 的正则绑死为裸 `vX.Y.Z`，写不进后缀；
+# 而 tag 名是既成事实，不能为了消警告去补一个假裸 tag——那等于伪造「已正式发布」。
+# 所以这里按「裸号 或 裸号+预发布后缀」两段来认。
+#
+# 只认 `-` 开头的语义化预发布后缀（`-alpha.1` / `-rc.1` / `-beta.2`），
+# 不按前缀裸匹配 `v0.4.0*`：那会让 `v0.4.01` 之类的怪名字也算进来。
+# 多个后缀 tag 同时存在时（如 v0.3.1-alpha.1 / .2），以任一存在为准——
+# 注册表行是"这个版本曾发布过"的登记，不是"只允许一个 tag"。
+tag_exists() {
+  local key="$1"
+  if git rev-parse -q --verify "refs/tags/${key}" >/dev/null 2>&1; then
+    return 0
+  fi
+  # 在 `refs/tags/` 下找「恰好以 `${key}-` 开头」的 tag
+  git for-each-ref --format='%(refname)' "refs/tags/${key}-*" 2>/dev/null | head -1 | grep -q . && return 0
+  return 1
+}
+
+# 返回匹配到的实际 tag 名（用于在 check 输出里指给别人看）；
+# 精确匹配与后缀匹配都不中时返回空串。
+tag_match() {
+  local key="$1"
+  if git rev-parse -q --verify "refs/tags/${key}" >/dev/null 2>&1; then
+    printf '%s' "$key"; return 0
+  fi
+  local hit
+  hit="$(git for-each-ref --format='%(refname:short)' "refs/tags/${key}-*" 2>/dev/null | head -1 || true)"
+  [ -n "$hit" ] && printf '%s' "$hit"
+  return 0
+}
+
+# 把 tag 名还原成注册表里的「裸键」：`v0.4.0-alpha.1` → `v0.4.0`；
+# `docs-v0.1.7` 原样返回（`docs-` 是号段前缀，不是预发布后缀）。
+# 与 tag_exists 互为反向操作：那边从裸键找 tag，这边从 tag 找裸键。
+_tag_bare_key() {
+  local t="$1" prefix=""
+  case "$t" in
+    docs-*) prefix="docs-"; t="${t#docs-}" ;;
+  esac
+  # 剥掉最后一个 `-` 起的预发布后缀；纯版本号（无 `-`）保持原样
+  t="${t%%-*}"
+  printf '%s%s' "$prefix" "$t"
+}
+
 # 版本号排序键（用于算下一个号）：补齐到 5 位，避免字符串比较出 10 < 9
 vkey() {
   local v="$1"
@@ -448,9 +496,11 @@ cmd_claim() {
       fi
     fi
 
-    # 与真实 tag 交叉校验：注册表可能被手工改漏，tag 是既成事实
-    if git rev-parse -q --verify "refs/tags/${key}" >/dev/null 2>&1; then
-      die "本地已存在 tag ${key}，不能再用这个号（注册表可能漏登记，请先 check）"
+    # 与真实 tag 交叉校验：注册表可能被手工改漏，tag 是既成事实。
+    # 用 tag_exists 而不是直接查 refs/tags/${key}：项目可能把号打成带预发布后缀的
+    # tag（`v0.4.0` 行对应 `v0.4.0-alpha.1`），那同样是「这个号已被用过」。
+    if tag_exists "$key"; then
+      die "本地已存在 tag $(tag_match "$key")，不能再用这个号（注册表可能漏登记，请先 check）"
     fi
 
     msg="claim ${key}: ${topic}"
@@ -551,12 +601,13 @@ cmd_land() {
   else
     short="$(git rev-parse --short HEAD)"
   fi
-  if git rev-parse -q --verify "refs/tags/${want}" >/dev/null 2>&1; then
-    local tagsha
-    tagsha="$(git rev-parse --short "${want}^{commit}" 2>/dev/null || true)"
+  if tag_exists "$want"; then
+    local tagsha matched
+    matched="$(tag_match "$want")"
+    tagsha="$(git rev-parse --short "${matched}^{commit}" 2>/dev/null || true)"
     if [ -n "$tagsha" ] && [ "$tagsha" != "$short" ]; then
-      say "⚠️ 已存在 tag ${want} 指向 ${tagsha}，与将要登记的 ${short} 不一致——"
-      say "   如果 tag 已经打好了，用 land ${want} --at ${want} 重新登记到 tag 指向的提交。"
+      say "⚠️ 已存在 tag ${matched} 指向 ${tagsha}，与将要登记的 ${short} 不一致——"
+      say "   如果 tag 已经打好了，用 land ${want} --at ${matched} 重新登记到 tag 指向的提交。"
     fi
   fi
   text="$(registry_set_status "$text" "$want" landed)"
@@ -627,22 +678,24 @@ cmd_check() {
 
   # 2. landed 是否真的有 tag；claimed 是否已经有 tag（有 tag 却没登记落地 = 漏了一步）
   #    $v 是唯一键（可能带 docs- 前缀），也正是应当存在的 tag 名。
+  #    用 tag_exists：项目可能把号打成带预发布后缀的 tag（`v0.4.0` → `v0.4.0-alpha.1`），
+  #    那同样算「这个号有 tag 了」。只查 refs/tags/$v 会把它误报成「找不到同名 tag」。
   while IFS= read -r v; do
     [ -n "$v" ] || continue
     status="$(registry_status "$text" "$v")"
     case "$status" in
       landed)
-        if git rev-parse -q --verify "refs/tags/${v}" >/dev/null 2>&1; then
+        if tag_exists "$v"; then
           :
         else
           echo "  ✗ ${v} 标记 landed 但找不到同名 tag（tag 可能没推，或号记错了）"; bad=$((bad + 1))
         fi ;;
       claimed)
-        if git rev-parse -q --verify "refs/tags/${v}" >/dev/null 2>&1; then
+        if tag_exists "$v"; then
           echo "  ! ${v} 仍是 claimed，但已存在同名 tag（应补 land ${v}）"
         fi ;;
       aborted)
-        if git rev-parse -q --verify "refs/tags/${v}" >/dev/null 2>&1; then
+        if tag_exists "$v"; then
           echo "  ✗ ${v} 标记 aborted，却存在同名 tag（弃号又被用了）"; bad=$((bad + 1))
         fi ;;
       *) echo "  ✗ ${v} 状态字段无法识别：${status}"; bad=$((bad + 1)) ;;
@@ -653,10 +706,17 @@ EOF
 
   # 3. 有 tag 但注册表没登记（历史遗留，或绕过脚本直接 tag）
   #    两个号段的 tag 都要列——只列 `v[0-9]*` 会让 docs 号段的漏登记永远查不出来。
-  local t
+  #    比对同样要认预发布后缀：注册表写 `v0.4.0`、tag 是 `v0.4.0-alpha.1` 时，
+  #    精确比对会把已登记的号报成「未登记」（同一根因的另一面，见 tag_exists）。
+  #
+  #    注意剥后缀的边界：`docs-v0.1.7` 的 `docs-` 前缀**本身带连字符**，
+  #    直接 `${t%%-*}` 会把它截成 `docs`（实测踩过，把 5 个已登记 docs 号误报成未登记）。
+  #    所以先剥前缀、在纯版本号上截后缀、再拼回带前缀的裸键。
+  local t bare
   while IFS= read -r t; do
     [ -n "$t" ] || continue
-    if ! registry_versions "$text" | grep -qx "$t"; then
+    bare="$(_tag_bare_key "$t")"
+    if ! registry_versions "$text" | grep -qx "$bare"; then
       echo "  ! tag ${t} 未登记进注册表（历史遗留可接受，新版本应走 claim）"
     fi
   done <<EOF

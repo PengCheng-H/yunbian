@@ -4,6 +4,18 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [2.0.3] - 2026-12-15
+
+### Fixed
+
+- **`version-claim.sh check` / `claim` / `land` 认预发布后缀**：项目的 tag 常带 `-alpha.N` / `-rc.N` 后缀（`v0.4.0` 行对应的实际 tag 是 `v0.4.0-alpha.1`，见项目 `AGENTS.md` §17 一类的 tag 命名规则），而注册表的「版本」列被 `verify_doc_system.py` 与 `registry_versions` 的正则绑死为裸 `vX.Y.Z`，写不进后缀。旧实现只查 `refs/tags/${key}`，于是：
+  - `landed` 行报「找不到同名 tag」（**误报**，tag 实际存在）；
+  - 同一批 tag 在有 tag 无登记的反向扫描里被报「未登记」（**误报**，注册表里那一行就是它）。
+  - 修法：新增 `tag_exists` / `tag_match` / `_tag_bare_key` 三个 helper，把「裸号 ↔ 带预发布后缀的 tag」两向对齐；`claim` 的「本地已存在 tag」防护与 `land --at` 的一致性校验一并改用 `tag_exists`，避免同一个根因在别处再漏一次。
+  - **不补假裸 tag**：给 `v0.4.0` 补一个裸 tag 确实能让 check 归零，但那等于伪造「已正式发布」——裸号按规范只在正式发布线打。误报可以留在台账里，假 tag 会污染整条版本追溯链。
+  - 反向验证：删掉 `v0.4.0-alpha.1` 后 `landed` 仍报「找不到同名 tag」、注册表写错号仍报红（修复没有把检查关掉）；`test-version-claim.sh` 新增 4 条断言锁定，旧脚本下其中 2 条会红。
+  - 边界：`docs-v0.1.7` 的 `docs-` 前缀**本身带连字符**，剥后缀时先摘前缀再截后缀——直接 `${t%%-*}` 会把已登记的 docs 号误报成未登记（实现过程中实际踩到过，已补断言）。
+
 ## [2.0.2] - 2026-12-14
 
 ### Changed

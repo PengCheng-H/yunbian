@@ -207,6 +207,62 @@ else
   bad "远端已配未推送时的提示不对（会把人引去重复配远端）"
 fi
 
+# 预发布后缀：项目可以把号打成 `v0.4.0-alpha.1`（见各自 AGENTS.md §17），
+# 而注册表的「版本」列被正则绑死为裸 `vX.Y.Z`。check 与 claim 都必须认后缀，
+# 否则 landed 会被误报成「找不到同名 tag」、claim 会以为号还空着。
+# 反向验证：只把「注册表写裸号 + tag 带后缀」这一组放进来，其余照旧。
+# 两个号段都要测——`docs-v0.1.7` 的 `docs-` 前缀本身带连字符，剥后缀时最容易误伤它。
+PRE="$VC_TMP/pre"; rm -rf "$PRE"; mkdir -p "$PRE"
+git init -q -b main "$PRE" 2>/dev/null
+mkdir -p "$PRE/docs/versions" "$PRE/scripts"
+cp "$KIT/versions/registry.md.tpl" "$PRE/docs/versions/registry.md"
+cp "$VC_SRC" "$PRE/scripts/version-claim.sh"; chmod +x "$PRE/scripts/version-claim.sh"
+# 直接改注册表表格：把 TODO 占位行换成三行数据（不经过 claim：claim 要求远端，
+# 这里只验 check 的判定）。不能把行 append 到文件末尾——那会落在表外的「常用命令」节里。
+python3 - "$PRE/docs/versions/registry.md" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+rows = (
+    "| v0.4.0 | v | landed | 预发布后缀测试 | T | 2026-12-06T00:00:00Z | aaaaaaa |\n"
+    "| v0.5.0 | v | landed | 预发布后缀测试二 | T | 2026-12-06T00:00:00Z | bbbbbbb |\n"
+    "| v0.1.7 | docs-v | landed | 文档号段（无后缀） | T | 2026-12-06T00:00:00Z | ccccccc |\n"
+)
+old = "| <!-- TODO: v1.0.0 --> | v | — | — | — | — | — |\n"
+if old not in t:
+    raise SystemExit("registry 模板的 TODO 占位行变了，测试需要同步更新")
+p.write_text(t.replace(old, rows), encoding="utf-8")
+PYEOF
+git -C "$PRE" -c user.email=t@t -c user.name=T add -A
+git -C "$PRE" -c user.email=t@t -c user.name=T commit -qm init >/dev/null 2>&1
+git -C "$PRE" tag -a v0.4.0-alpha.1 -m "alpha" HEAD >/dev/null 2>&1
+git -C "$PRE" tag -a v0.5.0-alpha.1 -m "alpha" HEAD >/dev/null 2>&1
+git -C "$PRE" tag -a docs-v0.1.7 -m "docs" HEAD >/dev/null 2>&1
+( set +e; cd "$PRE" && ./scripts/version-claim.sh check >"$PRE/c1.log" 2>&1; echo "rc=$?" >>"$PRE/c1.log" )
+if ! grep -q '找不到同名 tag' "$PRE/c1.log" 2>/dev/null; then
+  ok "check 认预发布后缀：注册表写 v0.4.0、tag 是 v0.4.0-alpha.1 时不误报"
+else
+  bad "check 把带 -alpha.N 后缀的 tag 误报成「找不到同名 tag」（check 只查 refs/tags/<裸号>）"
+fi
+if ! grep -qE 'tag v0\.(4|5)\.0-alpha\.1 未登记' "$PRE/c1.log" 2>/dev/null; then
+  ok "check 不把已登记的预发布 tag 报成「未登记」"
+else
+  bad "已登记的 v0.4.0-alpha.1 被报成「未登记」（比对时没把裸号与后缀对齐）"
+fi
+if grep -qE 'tag docs-v0\.1\.7 未登记' "$PRE/c1.log" 2>/dev/null; then
+  bad "docs-v0.1.7 被误报「未登记」（docs- 前缀带连字符，剥后缀时被截断了）"
+else
+  ok "docs 号段不被后缀剥离逻辑误伤"
+fi
+# 反过来：没 tag 的 landed 仍然必须报红（否则上面几条只是把检查关掉了）
+git -C "$PRE" tag -d v0.4.0-alpha.1 >/dev/null 2>&1
+( set +e; cd "$PRE" && ./scripts/version-claim.sh check >"$PRE/c2.log" 2>&1; echo "rc=$?" >>"$PRE/c2.log" )
+if grep -qE 'v0\.4\.0 标记 landed 但找不到同名 tag' "$PRE/c2.log" 2>/dev/null; then
+  ok "删掉 tag 后 landed 仍报「找不到同名 tag」（修复没有把检查关掉）"
+else
+  bad "删掉 v0.4.0-alpha.1 后 check 仍说一致——检查被关掉了，误报修成了漏报"
+fi
+
 echo ""
 if [ "$FAIL" -eq 0 ]; then
   echo "版本号抢占测试：全部通过"
