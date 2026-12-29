@@ -102,12 +102,18 @@ _strip_key() {
 # 多个后缀 tag 同时存在时（如 v0.3.1-alpha.1 / .2），以任一存在为准——
 # 注册表行是"这个版本曾发布过"的登记，不是"只允许一个 tag"。
 tag_exists() {
-  local key="$1"
+  local key="$1" hit=""
   if git rev-parse -q --verify "refs/tags/${key}" >/dev/null 2>&1; then
     return 0
   fi
-  # 在 `refs/tags/` 下找「恰好以 `${key}-` 开头」的 tag
-  git for-each-ref --format='%(refname)' "refs/tags/${key}-*" 2>/dev/null | head -1 | grep -q . && return 0
+  # 在 `refs/tags/` 下找「恰好以 `${key}-` 开头」的 tag。
+  # 不能用 `git for-each-ref ... | head -1`：本脚本开了 `set -o pipefail`，
+  # head 读够一行就关管道，for-each-ref 输出一多（匹配 tag 多到超过管道缓冲）就吃
+  # SIGPIPE(141)，整条管道判失败——tag 明明在，函数却返回 1。macOS 输出小、
+  # 恰好一次写完不触发，ubuntu 上一红一绿。改为 `--count=1` 让 git 自己只出一个，
+  # 全程不接管道（见 test-version-claim.sh 的「大量后缀 tag」用例）。
+  hit="$(git for-each-ref --count=1 --format='%(refname)' "refs/tags/${key}-*" 2>/dev/null || true)"
+  if [ -n "$hit" ]; then return 0; fi
   return 1
 }
 
@@ -119,7 +125,8 @@ tag_match() {
     printf '%s' "$key"; return 0
   fi
   local hit
-  hit="$(git for-each-ref --format='%(refname:short)' "refs/tags/${key}-*" 2>/dev/null | head -1 || true)"
+  # 同 tag_exists：用 --count=1，不接 `| head -1`（pipefail + SIGPIPE 的坑见上）
+  hit="$(git for-each-ref --count=1 --format='%(refname:short)' "refs/tags/${key}-*" 2>/dev/null || true)"
   [ -n "$hit" ] && printf '%s' "$hit"
   return 0
 }

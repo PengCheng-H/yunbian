@@ -4,6 +4,13 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [2.0.5] - 2026-12-29
+
+### Fixed
+
+- **修 `version-claim.sh` 的 SIGPIPE 竞态：`tag_exists` 在匹配 tag 很多时把「tag 明明在」误报成找不到。** `tag_exists` 原写法是 `git for-each-ref ... | head -1 | grep -q . && return 0`，脚本开了 `set -o pipefail`；`head` 读够一行就关管道，`for-each-ref` 只要一次写不完（匹配 tag 多到超过管道缓冲 64KB）就吃 SIGPIPE(141)，整条管道判失败，函数返回 1。macOS 上输出小、单次写完不触发，ubuntu CI 上 `repo-v1.1.58` 因此一红一绿。修法：改用 `--count=1` 让 git 自己只出一个、全程不接管道；`tag_match` 同一写法一并改掉。
+- `test-version-claim.sh` 新增用例：造 3000 个 `v0.6.0-alpha.N` 轻量 tag 把 `for-each-ref` 输出推过 64KB，断言 `v0.6.0` 不再被误报找不到；旧实现下该断言会红，已验证。
+
 ## [2.0.4] - 2026-12-29
 
 ### Changed

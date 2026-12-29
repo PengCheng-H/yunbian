@@ -263,6 +263,42 @@ else
   bad "删掉 v0.4.0-alpha.1 后 check 仍说一致——检查被关掉了，误报修成了漏报"
 fi
 
+# SIGPIPE 回归：匹配的后缀 tag 多到 for-each-ref 输出超过管道缓冲（>64KB）时，
+# 旧实现 `git for-each-ref ... | head -1` 在 `set -o pipefail` 下会因 head 提前关管道、
+# git 吃 SIGPIPE(141) 而判整条管道失败——tag 明明在，却被报成「找不到同名 tag」。
+# macOS 输出小、一次写完不触发；ubuntu CI 上实测一红一绿，所以必须造大输出。
+BIG="$VC_TMP/big"; rm -rf "$BIG"; mkdir -p "$BIG"
+git init -q -b main "$BIG" 2>/dev/null
+mkdir -p "$BIG/docs/versions" "$BIG/scripts"
+cp "$PRE/docs/versions/registry.md" "$BIG/docs/versions/registry.md"
+cp "$VC_SRC" "$BIG/scripts/version-claim.sh"; chmod +x "$BIG/scripts/version-claim.sh"
+python3 - "$BIG/docs/versions/registry.md" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+row = "| v0.6.0 | v | landed | 大量后缀 tag | T | 2026-12-06T00:00:00Z | ddddddd |\n"
+lines = t.splitlines(keepends=True)
+# 插到注册表最后一行数据之后（表格内）
+idx = max(i for i, l in enumerate(lines) if l.startswith("| "))
+lines.insert(idx + 1, row)
+p.write_text("".join(lines), encoding="utf-8")
+PYEOF
+git -C "$BIG" -c user.email=t@t -c user.name=T add -A
+git -C "$BIG" -c user.email=t@t -c user.name=T commit -qm init >/dev/null 2>&1
+BIG_SHA="$(git -C "$BIG" rev-parse HEAD)"
+python3 - "$BIG_SHA" <<'PYEOF' | git -C "$BIG" update-ref --stdin
+import sys
+sha = sys.argv[1]
+for i in range(3000):
+    print(f"create refs/tags/v0.6.0-alpha.{i:04d} {sha}")
+PYEOF
+( set +e; cd "$BIG" && ./scripts/version-claim.sh check >"$BIG/check.log" 2>&1; echo "rc=$?" >>"$BIG/check.log" )
+if grep -qE 'v0\.6\.0 标记 landed 但找不到同名 tag' "$BIG/check.log" 2>/dev/null; then
+  bad "匹配 tag 有 3000 个时 v0.6.0 被误报找不到 tag（for-each-ref | head 触发 SIGPIPE，pipefail 判失败）"
+else
+  ok "匹配 tag 有 3000 个时（输出超管道缓冲）仍认得出 v0.6.0（无 SIGPIPE）"
+fi
+
 echo ""
 if [ "$FAIL" -eq 0 ]; then
   echo "版本号抢占测试：全部通过"

@@ -2,6 +2,12 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.61] - 2026-12-29
+
+- **修 `repo-v1.1.58` 在 ubuntu CI 红灯的根因：`version-claim.sh` 的 `tag_exists` 被 SIGPIPE 打翻。`eng-workflow` 2.0.4 → 2.0.5。** 上版把 `tag_exists` 写成 `git for-each-ref ... | head -1 | grep -q . && return 0`，脚本有 `set -o pipefail`：`head` 读一行就关管道，`for-each-ref` 输出只要超过管道缓冲（64KB）就吃 SIGPIPE(141)，整条管道判失败、函数返回 1 —— tag 明明在，却被报「找不到同名 tag」。macOS 上输出小、单次写完不触发；ubuntu CI 上匹配 tag 多就一红一绿。
+- 修法：改用 `git for-each-ref --count=1`，让 git 自己只出一个，全程不接管道；`tag_match` 同样写法一并改掉。
+- `test-version-claim.sh` 新增回归用例：造 3000 个 `v0.6.0-alpha.N` 轻量 tag 把输出推过 64KB，断言不再误报。旧实现下该用例必红，已验证。
+
 ## [repo-v1.1.60] - 2026-12-29
 
 - **修 `repo-v1.1.59` 的漏网：已装过旧版的副本里 `CHANGELOG.md` 清不掉。** `install.sh` 的 rsync 分支写了 `--exclude='CHANGELOG.md'`，以为排除即删除——但 rsync 的 exclude 同时保护**接收端**同名文件不被 `--delete` 删掉。结果是首次安装（目标没有该文件）干净，**升级安装却把旧的 92KB 变更记录原样留着**，本机 `~/.workbuddy/skills/eng-workflow` 实测就是如此。修法：rsync 之后显式 `rm -f "$dst/CHANGELOG.md"`（cp 退化路径上一版已做）。
