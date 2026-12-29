@@ -166,6 +166,12 @@ absent "$HOME/.claude/skills/eng-workflow/scripts/__pycache__" "未把 __pycache
 # CHANGELOG.md 是仓库真源，不进安装副本（eng-workflow 一份 92KB，常驻上下文）。
 # 两条安装路径（rsync / cp 退化）都必须排除；这里测 rsync 路径。
 absent "$HOME/.claude/skills/eng-workflow/CHANGELOG.md" "未把 CHANGELOG.md 装进副本"
+# 旧副本升级：上游已装过带 CHANGELOG.md 的版本，重装必须把它清掉。
+# 踩过的坑：rsync --exclude 会同时保护接收端同名文件不被 --delete 删除，
+# 首装断言（目标原本没有该文件）抓不到，只有"先放一份再装"才验得出来。
+touch "$HOME/.claude/skills/eng-workflow/CHANGELOG.md"
+bash "$SRC/scripts/install.sh" eng-workflow --host claude >>"$T/h10.log" 2>&1; chk 0 $? "重装 rc=0"
+absent "$HOME/.claude/skills/eng-workflow/CHANGELOG.md" "重装清掉旧副本里的 CHANGELOG.md"
 
 echo "== 无 .git 的目录里必须 rc=0（首次安装场景）=="
 # 踩过的真 bug：install_one 末尾写成 `[ -n "$commit" ] && echo ...`，

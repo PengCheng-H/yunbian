@@ -2,6 +2,12 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.60] - 2026-12-29
+
+- **修 `repo-v1.1.59` 的漏网：已装过旧版的副本里 `CHANGELOG.md` 清不掉。** `install.sh` 的 rsync 分支写了 `--exclude='CHANGELOG.md'`，以为排除即删除——但 rsync 的 exclude 同时保护**接收端**同名文件不被 `--delete` 删掉。结果是首次安装（目标没有该文件）干净，**升级安装却把旧的 92KB 变更记录原样留着**，本机 `~/.workbuddy/skills/eng-workflow` 实测就是如此。修法：rsync 之后显式 `rm -f "$dst/CHANGELOG.md"`（cp 退化路径上一版已做）。
+- `test-install.sh` 补一条「先放一份再重装」的断言——首装断言抓不到这个洞，必须验升级场景；去掉那行 `rm` 该断言会红，已验证。
+- 本次仅改仓库脚本，`eng-workflow` 版本不变（2.0.4）。
+
 ## [repo-v1.1.59] - 2026-12-29
 
 - **给 skill 的常驻上下文瘦身：变更记录不再分发，大 references 标了按需查表，并补上体量围栏。`eng-workflow` 2.0.3 → 2.0.4。** 起因是一次体量审计：装了这套 skill 的用户，宿主上下文里除了 `name`+`description`（七个合计 ≈1.2k token），还会被 `eng-workflow` 的 11 份 references（≈39k token）和一份随副本装进去的 `CHANGELOG.md`（92KB，≈28k token）压着——而后者根本不该出现在用户机器上。

@@ -214,6 +214,9 @@ install_one() {
     # 不装 CHANGELOG.md：仓库真源，不进安装副本
     rsync -a --delete --exclude='.DS_Store' --exclude='.install.json' --exclude='__pycache__' \
       --exclude='CHANGELOG.md' "$src/" "$dst/"
+    # rsync 的 --exclude 同时保护接收端同名文件不被 --delete 删掉（exclude 只作用于
+    # 接收端过滤），所以已装副本里那份旧 CHANGELOG.md 会一直留着——必须显式删。
+    rm -f "$dst/CHANGELOG.md" 2>/dev/null || true
   else
     # 无 rsync 时退化为复制（不删除旧文件）
     mkdir -p "$dst"
