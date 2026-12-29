@@ -14,6 +14,8 @@
 # （国内版优先），否则 ~/.trae/skills。项目级两家同为 <项目>/.trae/skills。
 #
 # 行为：覆盖目标 skill 目录内同名文件（--delete 清掉已删除的旧模板），不碰其他 skill。
+# 不装 CHANGELOG.md：那是仓库真源，装着只会占宿主上下文（eng-workflow 一份 92KB），
+# 变更记录看仓库/Release。
 # 元数据：装完在目标目录写 .install.json（来源仓库/commit/版本/时间），供 skill_selfcheck.sh 比对。
 set -euo pipefail
 
@@ -209,13 +211,17 @@ install_one() {
 
   if command -v rsync >/dev/null 2>&1; then
     # 不删 .install.json：它在目标侧生成，源里没有；先保留，稍后重写
-    rsync -a --delete --exclude='.DS_Store' --exclude='.install.json' --exclude='__pycache__' "$src/" "$dst/"
+    # 不装 CHANGELOG.md：仓库真源，不进安装副本
+    rsync -a --delete --exclude='.DS_Store' --exclude='.install.json' --exclude='__pycache__' \
+      --exclude='CHANGELOG.md' "$src/" "$dst/"
   else
     # 无 rsync 时退化为复制（不删除旧文件）
     mkdir -p "$dst"
     cp -R "$src/." "$dst/"
     find "$dst" -name '.DS_Store' -delete 2>/dev/null || true
     rm -rf "$dst/scripts/__pycache__" 2>/dev/null || true
+    # 退化路径不删旧文件：不主动清掉，已装副本里那份旧 CHANGELOG.md 会永远留着
+    rm -f "$dst/CHANGELOG.md" 2>/dev/null || true
   fi
 
   local ver="?" commit="" remote=""

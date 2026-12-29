@@ -2,7 +2,7 @@
 name: eng-workflow
 description: 为软件项目建立工程文档体系与人机协同交付流水线，并作为仓库任何改动的**流程总纲与路由层**：单一真源、AGENTS 边界、S0–S10 工序、阶段技能注册表、S10-R 周期审查、四道人门禁、多 Agent 版本号抢占、视觉规范、存量项目接入。触发：建体系（补文档、梳理老项目文档、建文档规范、AGENTS.md、编排研发流程、定期审查）；或用户要求「按流程/走工序/该走哪一步/谁确认/门禁是什么」；或一次改动涉及多个 skill 的边界（既动文档又动代码、既发版又改环境）需要有人指定先后。**具体执行不归这里**：审代码走 code-review、发版与抢号走 release-ops、开分支与 worktree 走 parallel-work、环境提升线路走 env-promotion、查文档问题走 doc-audit——本 skill 只回答「这一步该谁做、放在哪个阶段、过没过门禁」。命中即加载，按 WORKFLOW.md 与 AGENTS.md 定工序，不允许跳过阶段直接提交 main。
 metadata:
-  version: 2.0.3
+  version: 2.0.4
   agent_created: true
   # 展示名真源，见 code-review/SKILL.md 里的长注释（各平台从哪读的不一样）。
   display_name_zh: 研发流程管理师
@@ -58,7 +58,7 @@ metadata:
 
 ## 版本自检（每次会话首次使用时跑一次）
 
-副本是静态的，加载时不比版本。先跑一次自检，避免拿旧版骨架产出（历史上副本曾落后三个版本无人察觉）：`bash <skill目录>/scripts/skill_selfcheck.sh --quiet`。无输出（0）直接继续；退出 10 则把输出转告用户后**继续用当前版本**——更新由用户执行 `./scripts/install.sh <name>`，需新开会话才加载新版；标 `MAJOR` 先看 CHANGELOG 的 BREAKING。**脚本只提示不改文件**（副本不在 git 下，覆盖后定制不可恢复）。参数 `--quiet` / `--offline` / `--force`，同一会话只跑一次。
+副本是静态的，加载时不比版本。先跑一次自检，避免拿旧版骨架产出（历史上副本曾落后三个版本无人察觉）：`bash <skill目录>/scripts/skill_selfcheck.sh --quiet`。无输出（0）直接继续；退出 10 则把输出转告用户后**继续用当前版本**——更新由用户执行 `./scripts/install.sh <name>`，需新开会话才加载新版；标 `MAJOR` 先看 changelog（releases 页面 / 仓库根目录 `skills/eng-workflow/CHANGELOG.md`）的 BREAKING——变更记录不进安装副本，不占宿主上下文。**脚本只提示不改文件**（副本不在 git 下，覆盖后定制不可恢复）。参数 `--quiet` / `--offline` / `--force`，同一会话只跑一次。
 
 ## Core Principles（贯穿全部产物，不可违背）
 
@@ -158,6 +158,11 @@ metadata:
 - 输出给用户：生成了什么、需要人工补什么、如何在线看、如何接知识库；存量项目另附"盘点结论 + 待确认项"。
 
 ## Bundled Resources
+
+> **按需查表，不必通读**：下面 11 份 references 合计约 39k token（近 13 万字符），一次全读会吃掉半个上下文。
+> 按 Step 里指到的文件名，只读相关章节——用 `grep -n '^##'` 先看目录，再 `sed -n 'a,bp'` 取段。
+> 体量大的几份：`doc-templates.md` 27.8KB、`pipeline.md` 15KB、`doc-system-map.md` / `agent-rules.md` 14.5KB、`visual-spec.md` 13.4KB、`audit-cycle.md` 11.6KB。
+> 拿不准读哪份时，先看 Step 1–7 与 Core Principles（都在本文件内），再到 references 里定位细节。
 
 - `references/adoption.md` — **存量项目接入**：A1–A5 工序、判废四选项（保留/合并/改写/废弃）与判据、代码反推五张来源表、业务流程三角对照、校准验收、七条反例。
 - `references/pipeline.md` — **运行期工序编排**：S0–S10 + S6.5、**S10-R 周期审查分支（含累积量判据与锚点）**、四道人门禁 + CI、门禁留痕、DoR/DoD、热修旁路、双闭环、追踪 ID、6 个定制字段、反模式与落地清单。

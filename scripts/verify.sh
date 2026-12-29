@@ -51,6 +51,9 @@ for d in "$SKILLS_DIR"/*/; do
   #    README 是市场卡片正文的唯一来源，缺了用户点进去看到一片空白；
   #    LICENSE 是随包上传的授权凭证，缺了审核会打回、或者产生授权歧义
   #    （仓库根有 LICENSE 不等于分发包里有——zip 只打 skill 目录）。
+  #    CHANGELOG.md 是**仓库侧**必需（发版真源：版本条目、Release 正文都靠它），
+  #    但**不进分发包也不进安装副本**——pack-skill.sh / install.sh 均排除它，
+  #    它一份可达 92KB（≈28k token），随 skill 装进宿主只会占上下文。见 §5b 的包内断言。
   for f in SKILL.md README.md VERSION CHANGELOG.md LICENSE; do
     [ -f "$d/$f" ] && ok "存在 $f" || fail "缺少 $f"
   done
@@ -100,6 +103,65 @@ for d in "$SKILLS_DIR"/*/; do
         fail "description 超过 1024 字符（${desc_len}）"
       else
         ok "description 长度合规（${desc_len}/1024）"
+      fi
+    fi
+
+    # 2b. skill 自身体量围栏（token 口径，与 portable.sh 的 est_tokens 同口径）
+    #     常驻上下文只该装得下"触发所需的 name+description"；SKILL.md 正文与
+    #     references 是"按需加载"的，但一个 skill 若把十几万字符全堆进正文，
+    #     宿主一触发就会把它整份灌进上下文。这里只设两档围栏：
+    #       SKILL.md 正文：>12k token 警告（总量失控） / >20k token 失败（宿主必然截断）
+    #       references 合计：>50k token 警告（一次全读会吃掉半个上下文） / >80k 失败
+    #     基调是"超建议值只告警、超硬上限才拦"：体量是渐进劣化，但失控到整份灌爆上下文必须可见。
+    if [ -f "$d/SKILL.md" ]; then
+      _budget_out="$(python3 - "$SKILLS_DIR/$name" <<'PY' 2>/dev/null || true
+import os, re, sys
+
+d = sys.argv[1]
+
+def est_tokens(s):
+    """粗估 token：CJK 按 1 字 ≈ 1 token，ASCII 按 4 字符 ≈ 1 token。
+    与 portable.sh 同口径；精确值依赖各家 tokenizer，这里只用于量级预警。"""
+    cjk = len(re.findall(r"[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]", s))
+    return int(cjk + (len(s) - cjk) / 4)
+
+raw = open(os.path.join(d, "SKILL.md"), encoding="utf-8").read()
+m = re.match(r"^---\n.*?\n---\n", raw, re.S)
+body = raw[m.end():] if m else raw
+skill_tok = est_tokens(body)
+
+refs = sorted(os.path.join(d, "references", f)
+              for f in os.listdir(os.path.join(d, "references"))
+              if f.endswith(".md")) if os.path.isdir(os.path.join(d, "references")) else []
+ref_tok = sum(est_tokens(open(f, encoding="utf-8").read()) for f in refs)
+
+# 级别：ok / warn / fail
+SK_WARN, SK_FAIL = 12000, 20000
+RF_WARN, RF_FAIL = 50000, 80000
+sk_lv = "fail" if skill_tok > SK_FAIL else ("warn" if skill_tok > SK_WARN else "ok")
+rf_lv = "fail" if ref_tok > RF_FAIL else ("warn" if ref_tok > RF_WARN else "ok")
+print(f"SKILL|{skill_tok}|{sk_lv}")
+print(f"REFS|{ref_tok}|{rf_lv}|{len(refs)}")
+PY
+)"
+      _sk_tok="$(printf '%s\n' "$_budget_out" | awk -F'|' '$1=="SKILL"{print $2}')"
+      _sk_lv="$(printf '%s\n' "$_budget_out" | awk -F'|' '$1=="SKILL"{print $3}')"
+      _rf_tok="$(printf '%s\n' "$_budget_out" | awk -F'|' '$1=="REFS"{print $2}')"
+      _rf_lv="$(printf '%s\n' "$_budget_out" | awk -F'|' '$1=="REFS"{print $3}')"
+      _rf_cnt="$(printf '%s\n' "$_budget_out" | awk -F'|' '$1=="REFS"{print $4}')"
+      if [ -n "$_sk_tok" ]; then
+        case "$_sk_lv" in
+          fail) fail "SKILL.md 正文约 ${_sk_tok} token，超过 20000 硬上限（宿主触发即整份灌入，必被截断）" ;;
+          warn) warn "SKILL.md 正文约 ${_sk_tok} token，超过 12000 建议上限（考虑拆到 references 按需查）" ;;
+          *)    ok "SKILL.md 正文约 ${_sk_tok} token（上限 12000）" ;;
+        esac
+        case "$_rf_lv" in
+          fail) fail "references 合计约 ${_rf_tok} token（${_rf_cnt} 份），超过 80000 硬上限（一次全读会爆上下文）" ;;
+          warn) warn "references 合计约 ${_rf_tok} token（${_rf_cnt} 份），超过 50000 建议上限（确认按需查表、不通读）" ;;
+          *)    ok "references 合计约 ${_rf_tok} token（${_rf_cnt} 份，上限 50000）" ;;
+        esac
+      else
+        warn "SKILL.md 体量未能估算（python3 不可用？）"
       fi
     fi
 
@@ -637,8 +699,10 @@ else
       fail "包内缺少 code-review/README.md（市场卡片会空白）"
     elif ! printf '%s' "$_list" | grep -qx 'code-review/LICENSE'; then
       fail "包内缺少 code-review/LICENSE（审核会打回或产生授权歧义）"
+    elif printf '%s' "$_list" | grep -q 'CHANGELOG.md'; then
+      fail "包内不该含 CHANGELOG.md（仓库真源不进分发包；pack-skill.sh 漏排了）"
     else
-      ok "pack-skill.sh 可用：zip 顶层为 <skill>/，含 SKILL.md + README.md + LICENSE"
+      ok "pack-skill.sh 可用：zip 顶层为 <skill>/，含 SKILL.md + README.md + LICENSE，且不含 CHANGELOG.md"
     fi
   fi
   rm -rf "$_pk_tmp"

@@ -163,6 +163,9 @@ PY
 then echo "  ✓ .install.json 记录 host / skill / version"; pass=$((pass+1))
 else echo "  ✗ .install.json 字段不全"; fail=$((fail+1)); fi
 absent "$HOME/.claude/skills/eng-workflow/scripts/__pycache__" "未把 __pycache__ 装进副本"
+# CHANGELOG.md 是仓库真源，不进安装副本（eng-workflow 一份 92KB，常驻上下文）。
+# 两条安装路径（rsync / cp 退化）都必须排除；这里测 rsync 路径。
+absent "$HOME/.claude/skills/eng-workflow/CHANGELOG.md" "未把 CHANGELOG.md 装进副本"
 
 echo "== 无 .git 的目录里必须 rc=0（首次安装场景）=="
 # 踩过的真 bug：install_one 末尾写成 `[ -n "$commit" ] && echo ...`，

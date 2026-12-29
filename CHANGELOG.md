@@ -2,6 +2,20 @@
 
 记录本仓库的结构性变更与 skill 收录/版本变化。各 skill 的细节变更见其自身 `CHANGELOG.md`。
 
+## [repo-v1.1.59] - 2026-12-29
+
+- **给 skill 的常驻上下文瘦身：变更记录不再分发，大 references 标了按需查表，并补上体量围栏。`eng-workflow` 2.0.3 → 2.0.4。** 起因是一次体量审计：装了这套 skill 的用户，宿主上下文里除了 `name`+`description`（七个合计 ≈1.2k token），还会被 `eng-workflow` 的 11 份 references（≈39k token）和一份随副本装进去的 `CHANGELOG.md`（92KB，≈28k token）压着——而后者根本不该出现在用户机器上。
+
+### 三处改动
+
+- **`CHANGELOG.md` 退出分发面。** `pack-skill.sh`、`install.sh` 排除它，仓库侧仍保留「必须有」（它是发版真源）。实测 `eng-workflow` zip 从含 92KB 变更记录降到 264,588 字节。
+- **`SKILL.md` 的 `Bundled Resources` 加了按需查表提示**，点名体量最大的几份 references 与 `grep -n '^##'` / `sed -n 'a,bp'` 的读法，避免「一触发就全读」。
+- **`verify.sh` 新增 skill 自身体量围栏**（与 `portable.sh` 的 `est_tokens` 同口径）：`SKILL.md` 正文 >12k token 告警 / >20k 失败；`references/` 合计 >50k 告警 / >80k 失败。此前只有 `description ≤1024` 一条围栏，正文涨到十几万字符也不会有人发现。
+
+### 为什么 `CHANGELOG.md` 要从分发面拿掉，而不是压缩它
+
+它本身不是「大而无用」——但它对**已安装的用户**零价值：变更记录是给评审方和发版追溯看的，属于仓库语义；装到 `~/.claude/skills/` 里既不会被读，也会让每次列 skill 目录多扫 92KB。放回仓库、改由 `SKILL.md` 指路（releases 页面 / 仓库 `CHANGELOG.md`），两边都拿得到，还顺手把包体和副本一起缩小。
+
 ## [repo-v1.1.58] - 2026-12-15
 
 - **修 `version-claim.sh` 不认预发布后缀：`eng-workflow` 2.0.2 → 2.0.3。** 项目的 tag 可以带 `-alpha.N` 后缀（`v0.4.0` 对应的实际 tag 是 `v0.4.0-alpha.1`），而注册表的「版本」列被正则绑死为裸 `vX.Y.Z`。旧实现只查 `refs/tags/<裸号>`，于是：`check` 对带后缀的 `landed` 行误报「找不到同名 tag」，同一批 tag 在有 tag 无登记的反向扫描里又被误报「未登记」。新增 `tag_exists` / `tag_match` / `_tag_bare_key` 让两向对齐，`claim` 与 `land` 的 tag 防护一并改用。

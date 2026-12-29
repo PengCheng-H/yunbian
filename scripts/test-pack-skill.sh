@@ -62,6 +62,13 @@ else
   else
     echo "  ✗ 包内缺 references/"; fail=$((fail+1))
   fi
+  # CHANGELOG.md 是仓库真源，不进分发包（eng-workflow 一份 92KB，≈28k token）。
+  # 反向断言：包内一旦混进 CHANGELOG.md，说明 pack-skill.sh 的 -x 排除漏了。
+  if printf '%s' "$LIST" | grep -q 'CHANGELOG\.md'; then
+    echo "  ✗ 包里混入 CHANGELOG.md（仓库真源不进分发包）"; fail=$((fail+1))
+  else
+    echo "  ✓ 包内不含 CHANGELOG.md"; pass=$((pass+1))
+  fi
   # 派生物不该进包：.DS_Store / __pycache__ / *.pyc
   if printf '%s' "$LIST" | grep -qE '\.DS_Store|__pycache__|\.pyc$'; then
     echo "  ✗ 包里混入派生物（.DS_Store/__pycache__/*.pyc）"; fail=$((fail+1))

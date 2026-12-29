@@ -21,10 +21,11 @@
 #   LICENSE           很多市场要求随包附协议；缺失会被打回或产生授权歧义
 #   references/       方法论本体，缺了 skill 只剩一个壳
 #   assets/ scripts/  模板与脚本，缺了用户照 SKILL.md 做会找不到东西
-#   CHANGELOG.md      审核方与用户判断"这版改了什么"的依据
 #
-# **不打进去的**：目录里的 .DS_Store、__pycache__、*.pyc、pack-out 自身。
-# 这些是本地噪声，打进去只会让包变大并让审核方怀疑卫生。
+# **不打进去的**：目录里的 .DS_Store、__pycache__、*.pyc、pack-out 自身，
+# 以及 CHANGELOG.md。前几项是本地噪声，打进去只会让包变大并让审核方怀疑卫生；
+# CHANGELOG.md 不进分发包——它是仓库真源（eng-workflow 一份 92KB，≈28k token），
+# 变更记录看仓库/Release 页面，不该占用户上下文与包体。
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -89,7 +90,8 @@ else
 fi
 
 # 打包时要排除的噪声（find -prune 用）
-EXCLUDES=(.DS_Store __pycache__ "*.pyc" "*.pyo" "*.log")
+# CHANGELOG.md 也在此列：它是仓库真源，不进分发包（详见文件头）。
+EXCLUDES=(.DS_Store __pycache__ "*.pyc" "*.pyo" "*.log" CHANGELOG.md)
 
 pack_one() {
   local name="$1"
@@ -165,7 +167,7 @@ PY
   # 不会散落成一堆文件。这是绝大多数市场期望的形态。
   if ! ( cd "$SKILLS_DIR" && \
          zip -qr "$zip" "$name" \
-             -x "*/.DS_Store" "*/__pycache__/*" "*.pyc" "*.pyo" "*.log" ) ; then
+             -x "*/.DS_Store" "*/__pycache__/*" "*.pyc" "*.pyo" "*.log" "$name/CHANGELOG.md" ) ; then
     echo "✗ $name: 打包失败" >&2
     return 1
   fi

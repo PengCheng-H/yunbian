@@ -23,7 +23,7 @@
 skills/<skill-name>/
 ├── SKILL.md          # 必须：入口
 ├── VERSION           # 必须：1.2.0 换行结尾
-├── CHANGELOG.md      # 必须：Keep a Changelog
+├── CHANGELOG.md      # 必须：Keep a Changelog（仓库真源，不进分发包/安装副本）
 ├── references/       # 必须（至少 1 份）：方法论、决策依据、定制指南
 ├── assets/           # 可选：可复制模板（.tpl 保留占位符）
 └── scripts/          # 可选：可执行脚本（须能在 Python 3.9+ / POSIX sh 下直接跑）

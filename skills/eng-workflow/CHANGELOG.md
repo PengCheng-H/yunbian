@@ -4,6 +4,13 @@
 
 遵循语义化版本：新增能力记 MINOR，修正/表述调整记 PATCH，破坏性结构调整记 MAJOR。
 
+## [2.0.4] - 2026-12-29
+
+### Changed
+
+- **`CHANGELOG.md` 不再随分发包/安装副本分发。** 它是仓库真源（本文件 92KB，≈28k token），用户装到的副本里带着它，只会让宿主多一份常驻上下文。`pack-skill.sh` 的 zip 排除与 `install.sh` 的两条安装路径（rsync / cp 退化）都加了排除，`verify.sh`、`test-pack-skill.sh`、`test-install.sh` 补了反向断言。要看变更记录请去仓库或 Release 页面；`SKILL.md` 的版本自检段已改为指向那里。
+- **`Bundled Resources` 加「按需查表、不必通读」提示。** 11 份 references 合计约 39k token（近 13 万字符），一次全读会吃掉半个上下文。提示里点名了体量最大的几份（`doc-templates.md` 27.8KB、`pipeline.md` 15KB、`doc-system-map.md` / `agent-rules.md` 14.5KB、`visual-spec.md` 13.4KB、`audit-cycle.md` 11.6KB），并给出先 `grep -n '^##'` 看目录、再 `sed -n 'a,bp'` 取段的读法。
+
 ## [2.0.3] - 2026-12-15
 
 ### Fixed
